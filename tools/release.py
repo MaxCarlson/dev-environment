@@ -40,17 +40,25 @@ def build(destination):
         targets.add(folded_target)
         if path.is_symlink() or not path.is_file():
             raise FileNotFoundError(f"missing regular source: {path}")
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise ValueError(f"release source is not UTF-8: {source}") from error
         if source in UPSTREAM_HASHES:
-            data = path.read_bytes().replace(b"\r\n", b"\n")
             if hashlib.sha256(data).hexdigest() != UPSTREAM_HASHES[source]:
                 raise ValueError(f"upstream source does not match pinned revision: {source}")
-        sources.append((path, target_path))
+        sources.append((data, target_path))
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     archive = destination / "termux-lite.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
-        for path, target in sources:
-            bundle.write(path, str(PurePosixPath("termux-lite") / target))
+        for data, target in sources:
+            info = zipfile.ZipInfo(str(PurePosixPath("termux-lite") / target), (1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            bundle.writestr(info, data)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
     return archive

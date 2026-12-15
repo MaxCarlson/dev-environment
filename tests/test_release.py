@@ -55,6 +55,22 @@ def test_release_rejects_sources_outside_repo(tmp_path, monkeypatch):
         release.build(tmp_path / "out")
 
 
+def test_release_bytes_do_not_depend_on_file_timestamp_or_crlf(tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.setattr(release, "ROOT", tmp_path)
+    monkeypatch.setattr(release, "FILES", {"a.txt": "a.txt"})
+    source = tmp_path / "a.txt"
+    source.write_bytes(b"first\r\nsecond\r\n")
+    first = release.build(tmp_path / "one")
+    source.write_bytes(b"first\nsecond\n")
+    os.utime(source, (1_600_000_000, 1_600_000_000))
+    second = release.build(tmp_path / "two")
+    assert first.read_bytes() == second.read_bytes()
+    with zipfile.ZipFile(second) as bundle:
+        assert bundle.read("termux-lite/a.txt") == b"first\nsecond\n"
+
+
 @pytest.mark.parametrize("target", ["../escape", "C:/escape", r"..\escape"])
 def test_release_rejects_parent_traversal(tmp_path, monkeypatch, target):
     monkeypatch.setattr(release, "ROOT", tmp_path)
