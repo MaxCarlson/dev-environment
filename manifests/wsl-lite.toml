@@ -1,0 +1,14 @@
+# Guest-only WSL Lite candidate. Does not qualify WSLg clipboard or other profiles.
+[project]
+name = "dev-environment-wsl-lite"
+submodules = "none"
+required_submodules = ["upstream/scripts"]
+git_metadata = false
+
+[targets.wsl]
+install = [["bash", "install-wsl.sh", "-p", "lite", "-x"]]
+test = [
+    ["zsh", "-ic", "command -v c2c && command -v rwc && command -v gcb && command -v scb && command -v otc && command -v tmuxcp && command -v zip-for-llms && command -v tmux"],
+    ["python3", "-c", "from pathlib import Path; p=Path.home()/'.zshrc'; s=p.read_text(encoding='utf-8'); assert s.count('# dev-environment begin') == 1 and s.count('# dev-environment end') == 1"],
+]
+timeout_seconds = 900

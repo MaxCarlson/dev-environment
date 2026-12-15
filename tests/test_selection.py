@@ -7,6 +7,10 @@ def test_lite_includes_compatible_components():
     assert select("termux", "lite") == {"dotfiles", "scripts"}
 
 
+def test_wsl_lite_does_not_select_unused_shared_packages():
+    assert select("wsl", "lite") == {"dotfiles", "scripts"}
+
+
 def test_excluding_required_dependency_fails():
     with pytest.raises(SelectionError, match="shared-python-modules"):
         select("termux", "custom", include={"scripts"}, exclude={"shared-python-modules"})

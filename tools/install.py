@@ -1,8 +1,9 @@
-"""Read-only installation planning entry point."""
+"""Preview installation selections and execute supported Lite candidates."""
 
 import argparse
 import os
 from pathlib import Path
+import platform
 import subprocess
 import sys
 import tempfile
@@ -45,6 +46,35 @@ def execute_termux_lite():
         return 1
 
 
+def execute_wsl_lite():
+    if (sys.platform != "linux" or not os.environ.get("WSL_DISTRO_NAME")
+            or "wsl2" not in platform.release().lower()):
+        print("error: WSL2 Ubuntu is required", file=sys.stderr)
+        return 1
+    try:
+        os_release = Path("/etc/os-release").read_text(encoding="utf-8")
+        if not any(line.strip() in {"ID=ubuntu", 'ID="ubuntu"'} for line in os_release.splitlines()):
+            raise ValueError("WSL Lite currently requires Ubuntu")
+        root = Path(__file__).resolve().parents[1]
+        home = Path.home().resolve()
+        if any(path == Path("/mnt") or Path("/mnt") in path.parents for path in (root, home)):
+            raise ValueError("repository and home must be on the native WSL filesystem, not /mnt")
+        if os.geteuid() == 0:
+            raise ValueError("run as the normal WSL user; sudo is used only for packages")
+        if not (root / "upstream/scripts/pyscripts/zip_for_llms.py").is_file():
+            result = subprocess.run(["git", "-C", str(root), "submodule", "update", "--init", "--", "upstream/scripts"], check=False)
+            if result.returncode:
+                return result.returncode
+        try:
+            from .wsl_install import install
+        except ImportError:
+            from wsl_install import install
+        return install(root, home)
+    except (OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=("termux", "wsl", "windows"))
@@ -67,6 +97,8 @@ def main(argv=None):
     if args.execute:
         if args.platform == "termux" and args.profile == "lite" and not args.include and not args.exclude:
             return execute_termux_lite()
+        if args.platform == "wsl" and args.profile == "lite" and not args.include and not args.exclude:
+            return execute_wsl_lite()
         print("error: installation execution is not implemented", file=sys.stderr)
         return 1
     print(f"Preview: {args.platform} / {args.profile}")

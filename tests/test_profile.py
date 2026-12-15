@@ -3,7 +3,55 @@ import sys
 
 import pytest
 
-from tools.profile import ProfileError, update_profile
+from tools.profile import ProfileError, preview_profile, update_profile
+
+
+def test_profile_preview_does_not_write(tmp_path):
+    profile = tmp_path / "profile.ps1"
+    original = b"# user content\n"
+    profile.write_bytes(original)
+    proposed = preview_profile(profile, ". 'managed.ps1'")
+    assert proposed.startswith(original)
+    assert b"managed.ps1" in proposed
+    assert profile.read_bytes() == original
+
+
+def test_create_profile_when_missing(tmp_path):
+    profile = tmp_path / "new-profile.ps1"
+    update_profile(profile, ". 'managed.ps1'")
+    assert ". 'managed.ps1'" in profile.read_text(encoding="utf-8")
+
+
+def test_new_profile_does_not_overwrite_file_created_concurrently(tmp_path, monkeypatch):
+    profile = tmp_path / "profile.ps1"
+    real_link = os.link
+    def competing_link(source, destination):
+        Path(destination).write_text("concurrent user file", encoding="utf-8")
+        return real_link(source, destination)
+    from pathlib import Path
+    monkeypatch.setattr(os, "link", competing_link)
+    with pytest.raises(ProfileError, match="appeared"):
+        update_profile(profile, ". 'managed.ps1'")
+    assert profile.read_text(encoding="utf-8") == "concurrent user file"
+
+
+def test_existing_profile_change_during_update_is_preserved(tmp_path, monkeypatch):
+    from tools import profile as profile_module
+
+    path = tmp_path / "profile.ps1"
+    path.write_text("before", encoding="utf-8")
+    real_prepare = profile_module._prepare_profile
+    calls = 0
+    def competing_prepare(target, line):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            path.write_text("concurrent edit", encoding="utf-8")
+        return real_prepare(target, line)
+    monkeypatch.setattr(profile_module, "_prepare_profile", competing_prepare)
+    with pytest.raises(ProfileError, match="changed"):
+        update_profile(path, ". 'managed.ps1'")
+    assert path.read_text(encoding="utf-8") == "concurrent edit"
 
 
 def test_profile_append_is_idempotent_and_preserves_user_text(tmp_path):
@@ -45,6 +93,19 @@ def test_preserve_crlf_and_utf8_bom(tmp_path):
     assert result.startswith(original)
     assert b"# dev-environment begin\r\n" in result
     assert b"\n" not in result.replace(b"\r\n", b"")
+
+
+@pytest.mark.skipif(not hasattr(os, "setxattr"), reason="POSIX extended attributes unavailable")
+def test_profile_with_extended_attributes_is_not_replaced(tmp_path):
+    profile = tmp_path / "profile"
+    profile.write_bytes(b"keep\n")
+    try:
+        os.setxattr(profile, b"user.dev-environment-test", b"metadata")
+    except OSError:
+        pytest.skip("filesystem does not permit user extended attributes")
+    with pytest.raises(ProfileError, match="extended attributes"):
+        update_profile(profile, "source managed")
+    assert profile.read_bytes() == b"keep\n"
 
 
 def test_refuse_multiple_hardlinks(tmp_path):

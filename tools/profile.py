@@ -10,8 +10,12 @@ class ProfileError(ValueError):
     """A profile cannot be safely updated."""
 
 
-def update_profile(path, line):
-    path = Path(path)
+def preview_profile(path, line):
+    """Return the proposed profile bytes without creating or changing files."""
+    return _prepare_profile(Path(path), line)[1]
+
+
+def _prepare_profile(path, line):
     if "\n" in line or "\r" in line:
         raise ProfileError("profile loader must be a single line")
     if path.is_symlink():
@@ -22,6 +26,16 @@ def update_profile(path, line):
         stat = path.stat()
         if not path.is_file() or stat.st_nlink != 1:
             raise ProfileError("profile must be a regular file with one link")
+        if os.name != "nt":
+            if not hasattr(os, "geteuid") or stat.st_uid != os.geteuid():
+                raise ProfileError("profile must be owned by the current user")
+            if not hasattr(os, "listxattr"):
+                raise ProfileError("cannot verify profile extended attributes")
+            try:
+                if os.listxattr(path, follow_symlinks=False):
+                    raise ProfileError("profile has extended attributes; refusing replacement")
+            except OSError as error:
+                raise ProfileError("cannot verify profile extended attributes") from error
         existing = path.read_bytes()
         old_mode = stat.st_mode
     try:
@@ -34,10 +48,18 @@ def update_profile(path, line):
     block = newline.join((begin, line.encode("utf-8"), end)) + newline
     if begin in existing or end in existing:
         if existing.count(begin) == 1 and existing.count(end) == 1 and block in existing:
-            return
+            return existing, existing, old_mode
         raise ProfileError("existing managed profile block differs or is malformed")
     separator = b"" if not existing or existing.endswith(b"\n") else newline
     content = existing + separator + block
+    return existing, content, old_mode
+
+
+def update_profile(path, line):
+    path = Path(path)
+    existing, content, old_mode = _prepare_profile(path, line)
+    if existing == content:
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_name = None
     try:
@@ -46,7 +68,16 @@ def update_profile(path, line):
             stream.write(content)
         if old_mode is not None:
             os.chmod(temp_name, old_mode)
-        if sys.platform == "win32" and old_mode is not None:
+            current, _, current_mode = _prepare_profile(path, line)
+            if current != existing or current_mode != old_mode:
+                raise ProfileError("profile changed during installation")
+        if old_mode is None:
+            try:
+                os.link(temp_name, path)
+            except FileExistsError as error:
+                raise ProfileError("profile appeared during installation") from error
+            os.unlink(temp_name)
+        elif sys.platform == "win32":
             # Preserve the DACL and other attributes without ignoring merge errors.
             # https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-replacefilew
             import ctypes

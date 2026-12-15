@@ -45,6 +45,15 @@ def test_termux_lite_execution_dispatches_only_supported_selection(monkeypatch):
     assert calls == [True]
 
 
+def test_wsl_lite_execution_dispatches_only_supported_selection(monkeypatch):
+    from tools import install
+
+    calls = []
+    monkeypatch.setattr(install, "execute_wsl_lite", lambda: calls.append(True) or 0, raising=False)
+    assert main(["--platform", "wsl", "--profile", "lite", "--execute"]) == 0
+    assert calls == [True]
+
+
 def test_execute_initializes_only_required_submodule(tmp_path, monkeypatch):
     import subprocess
     import zipfile
