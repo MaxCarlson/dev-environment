@@ -23,7 +23,9 @@ Full and Custom profiles (`tools/components.py`) execute selected compatible com
 ### Explicit wheelhouse evaluation (`shared-python-modules` `fdc93f32d92a5e11c3da321d363f4073ef0af8bb`)
 
 - **Pin distinction**: The repository submodule remains pinned at `9c44fba7bad98f6ab252832b506b3ca9112b6d10` (`mxc-platform-utils` 0.9.0, `mxc-script-logging` 0.1.1). The corrected wheels below were built in an isolated temporary directory from fetched commit `fdc93f32d92a5e11c3da321d363f4073ef0af8bb`; reproducibility from the pinned `9c44fba7` checkout is not claimed.
-- **PyPI default**: PyPI JSON endpoints (`2026-12-15`) list `mxc-platform-utils` `0.9.0` and `mxc-script-logging` `0.1.1` (`0.9.1` and `0.1.2` are not on PyPI). PyPI remains the default unless `--wheelhouse` / `-Wheelhouse` is explicitly passed.
+- **Wheelhouse vs. PyPI contract**:
+  - Default (`--wheelhouse` omitted): `install_shared_python_modules` installs from the pinned `upstream/shared-python-modules` package directories and resolves dependencies from PyPI.
+  - Explicit `--wheelhouse <dir>`: `install_shared_python_modules` validates `<dir>` exists and runs `pip install --no-index --find-links <dir> mxc-platform-utils mxc-script-logging mxc-repo-bootstrap` (exclusive wheelhouse resolution by distribution name, without falling back to PyPI or building the pinned `9c44fba7` source directories). Note that `llm-agent-toolkit/setup.py` accepts `--find-links` (supplementing PyPI rather than `--no-index`).
 - **Built wheel metadata & hashes** (from `fdc93f32`):
   - `mxc_platform_utils-0.9.1-py3-none-any.whl` (62,077 bytes, SHA-256 `9a9caa428026d11877e729e0deb2a7eb8b6643ea117f44b8069743c5e359579d`, deps: `psutil`, `pyperclip`, `rich>=13.0.0`).
   - `mxc_script_logging-0.1.2-py3-none-any.whl` (25,615 bytes, SHA-256 `9f8f3b60b28ec99fa2ce6bae5c6922417ae44fb7577e733d9651c61d01b48f49`, zero external deps). Offline install and `pip check` passed in an isolated venv.

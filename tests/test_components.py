@@ -63,10 +63,30 @@ def test_custom_shared_python_modules_supports_explicit_wheelhouse(tmp_path, mon
         run=fake_run,
     )
     assert rc == 0
+    assert "--no-index" in calls[0]
     assert "--find-links" in calls[0]
     assert str(wheelhouse) in calls[0]
+    assert all(name in calls[0] for name in components.SHARED_PACKAGE_NAMES)
+    assert not any("packages" in arg for arg in calls[0])
     assert calls[1][-2:] == ["pip", "check"]
     assert any("--find-links" in cmd and str(wheelhouse) in cmd and "--execute" in cmd for cmd in calls)
+
+
+def test_missing_wheelhouse_directory_fails_closed(tmp_path, monkeypatch):
+    import pytest
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(components.sys, "platform", "win32")
+    with pytest.raises(ValueError, match="wheelhouse directory does not exist"):
+        components.execute_selection(
+            "windows",
+            "custom",
+            {"shared-python-modules"},
+            ROOT,
+            home,
+            wheelhouse=tmp_path / "missing-wheels",
+        )
 
 
 def test_install_cli_dispatches_windows_lite(monkeypatch):

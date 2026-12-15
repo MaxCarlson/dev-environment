@@ -25,6 +25,11 @@ SHARED_PACKAGES = (
     "packages/script-logging",
     "packages/repo-bootstrap",
 )
+SHARED_PACKAGE_NAMES = (
+    "mxc-platform-utils",
+    "mxc-script-logging",
+    "mxc-repo-bootstrap",
+)
 SUBMODULE_MARKERS = {
     "upstream/scripts": "pyscripts/zip_for_llms.py",
     "upstream/W11-powershell": "Modules/SessionTools.psm1",
@@ -53,22 +58,37 @@ def _venv_python(venv_dir):
 
 
 def install_shared_python_modules(root, home, *, wheelhouse=None, run=None):
-    """Install independent shared Python packages into an isolated venv and run pip check."""
-    rc = ensure_submodule(root, "upstream/shared-python-modules", run=run)
-    if rc:
-        return rc
+    """Install shared Python packages into an isolated venv and run pip check."""
+    if wheelhouse is not None:
+        wheelhouse_path = Path(wheelhouse)
+        if not wheelhouse_path.is_dir():
+            raise ValueError(f"wheelhouse directory does not exist: {wheelhouse_path}")
+    else:
+        rc = ensure_submodule(root, "upstream/shared-python-modules", run=run)
+        if rc:
+            return rc
     venv_dir = Path(home) / ".local" / "share" / "dev-environment" / "venvs" / "shared-python-modules"
     vpy = _venv_python(venv_dir)
     if not vpy.is_file():
         venv_dir.parent.mkdir(parents=True, exist_ok=True)
         venv.create(venv_dir, with_pip=True)
     runner = run or subprocess.run
-    repo = Path(root) / "upstream" / "shared-python-modules"
-    install_cmd = [str(vpy), "-m", "pip", "install"]
     if wheelhouse is not None:
-        install_cmd.extend(["--find-links", str(wheelhouse)])
-    for pkg in SHARED_PACKAGES:
-        install_cmd.append(str(repo / pkg))
+        # Exclusive wheelhouse mode: install qualified wheel distributions by name
+        # with --no-index so pip cannot fall back to PyPI or build pinned source dirs.
+        install_cmd = [
+            str(vpy),
+            "-m",
+            "pip",
+            "install",
+            "--no-index",
+            "--find-links",
+            str(wheelhouse),
+            *SHARED_PACKAGE_NAMES,
+        ]
+    else:
+        repo = Path(root) / "upstream" / "shared-python-modules"
+        install_cmd = [str(vpy), "-m", "pip", "install", *(str(repo / pkg) for pkg in SHARED_PACKAGES)]
     result = runner(install_cmd, check=False)
     if result.returncode:
         return result.returncode
