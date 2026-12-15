@@ -221,3 +221,51 @@ def test_termux_recoverable_and_ownership_aware_venv_reconciliation(tmp_path, mo
     assert not sentinel.exists()
     assert (venv_dir / ".dev-environment-managed").is_file()
     assert not list(venv_dir.parent.glob("*.bak-*"))
+
+
+def test_wheelhouse_metadata_verification_code_executes_real_python(tmp_path, monkeypatch):
+    import os
+    import sys
+
+    home = tmp_path / "home"
+    home.mkdir()
+    wheelhouse = tmp_path / "wheels"
+    _write_mock_wheelhouse(wheelhouse)
+
+    site_dir = tmp_path / "site"
+    for dist, version in (
+        ("mxc_platform_utils", "0.9.1"),
+        ("mxc_script_logging", "0.1.2"),
+        ("mxc_repo_bootstrap", "0.1.0"),
+    ):
+        dist_info = site_dir / f"{dist}-{version}.dist-info"
+        dist_info.mkdir(parents=True)
+        (dist_info / "METADATA").write_text(
+            f"Metadata-Version: 2.1\nName: {dist.replace('_', '-')}\nVersion: {version}\n",
+            encoding="utf-8",
+        )
+
+    venv_py = home / ".local" / "share" / "dev-environment" / "venvs" / "shared-python-modules" / "Scripts" / "python.exe"
+    venv_py.parent.mkdir(parents=True)
+    venv_py.write_text("", encoding="utf-8")
+
+    monkeypatch.setattr(components.sys, "platform", "win32")
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(site_dir)
+
+    def run_real_verify(cmd, check=False):
+        if len(cmd) == 3 and cmd[1] == "-c" and "importlib.metadata" in cmd[2]:
+            return subprocess.run([sys.executable, "-c", cmd[2]], env=env, capture_output=True, text=True, check=False)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    assert components.execute_selection(
+        "windows", "custom", {"shared-python-modules"}, ROOT, home, wheelhouse=wheelhouse, run=run_real_verify
+    ) == 0
+
+    (site_dir / "mxc_platform_utils-0.9.1.dist-info" / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: mxc-platform-utils\nVersion: 0.9.0\n",
+        encoding="utf-8",
+    )
+    assert components.execute_selection(
+        "windows", "custom", {"shared-python-modules"}, ROOT, home, wheelhouse=wheelhouse, run=run_real_verify
+    ) == 1

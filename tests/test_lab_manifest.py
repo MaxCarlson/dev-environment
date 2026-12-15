@@ -33,7 +33,7 @@ def test_termux_and_full_manifests_declare_required_submodules_and_safe_paths():
     assert "/tmp" not in termux_tests
     assert "show-options -g history-limit" in termux_tests
     assert "otc " in termux_tests and "gcb" in termux_tests
-    assert "mktemp -d" in termux_tests and "zip-for-llms" in termux_tests
+    assert "mktemp -d" in termux_tests and "$work/src" in termux_tests and "zip-for-llms" in termux_tests
 
     wsl_full = tomllib.loads((root / "manifests/wsl-full.toml").read_text(encoding="utf-8"))
     assert "upstream/llm-agent-toolkit" in wsl_full["project"]["required_submodules"]

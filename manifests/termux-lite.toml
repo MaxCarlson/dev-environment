@@ -12,6 +12,6 @@ test = [
     ["zsh", "-ic", "sock=\"devenv-smoke-$$\"; tmux -L \"$sock\" -f \"$HOME/.local/share/dev-environment/termux-lite/config/tmux.conf\" new-session -d -s smoke && tmux -L \"$sock\" show-options -g history-limit | grep -Fq '30000' && tmux -L \"$sock\" kill-session -t smoke"],
     ["python3", "-c", "from pathlib import Path; p=Path.home()/'.zshrc'; s=p.read_text(encoding='utf-8'); assert 'termux-lite/config/zshrc' in s"],
     ["zsh", "-ic", "otc sh -c 'echo otc-out; echo otc-err >&2; exit 7'; rc=$?; test \"$rc\" -eq 7 && out=$(gcb) && printf '%s' \"$out\" | grep -Fq 'otc-out' && printf '%s' \"$out\" | grep -Fq 'otc-err'"],
-    ["zsh", "-ic", "work=$(mktemp -d \"$TMPDIR/devenv-smoke.XXXXXX\") && trap 'rm -rf \"$work\"' EXIT && printf 'ok\\n' > \"$work/a.txt\" && zip-for-llms \"$work\" -z -o \"$work/bundle.zip\" && python3 -m zipfile -l \"$work/bundle.zip\" | grep -Fq 'a.txt'"],
+    ["zsh", "-ic", "work=$(mktemp -d \"$TMPDIR/devenv-smoke.XXXXXX\") && trap 'rm -rf \"$work\"' EXIT && mkdir -p \"$work/src\" && printf 'ok\\n' > \"$work/src/a.txt\" && zip-for-llms \"$work/src\" -z -o \"$work/bundle.zip\" && python3 -m zipfile -l \"$work/bundle.zip\" | grep -Fq 'a.txt'"],
 ]
 timeout_seconds = 900

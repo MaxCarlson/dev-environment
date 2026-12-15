@@ -158,11 +158,12 @@ def install_shared_python_modules(root, home, *, wheelhouse=None, run=None):
         if check_result.returncode:
             raise RuntimeError(check_result.returncode)
         if expected_versions is not None:
+            # Verify installed versions match the wheelhouse filenames (version check, not SHA-256 provenance).
             verify_code = (
-                "import importlib.metadata as m; "
+                "import importlib.metadata as m, sys; "
                 f"expected = {expected_versions!r}; "
                 "bad = [f'{k}={m.version(k)}!={v}' for k, v in expected.items() if m.version(k) != v]; "
-                "raise SystemExit('; '.join(bad)) if bad else None"
+                "sys.exit('; '.join(bad) if bad else 0)"
             )
             verify_result = runner([str(vpy), "-c", verify_code], check=False)
             if verify_result.returncode:
