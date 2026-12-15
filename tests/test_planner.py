@@ -18,11 +18,11 @@ def test_unsupported_execution_fails_closed(capsys):
     assert "not implemented" in capsys.readouterr().err
 
 
-def test_full_preview_explains_incompatible_components(capsys):
+def test_full_preview_explains_unavailable_components(capsys):
     assert main(["--platform", "termux", "--profile", "full"]) == 0
     output = capsys.readouterr().out
     assert "W11-powershell" in output
-    assert "incompatible" in output
+    assert "not supported or not qualified" in output
 
 
 def test_invalid_selection_is_rejected_before_execution(monkeypatch, capsys):

@@ -44,7 +44,7 @@ def select(platform, profile, *, include=None, exclude=None):
     while pending:
         component = pending.pop()
         if platform not in COMPATIBLE[component]:
-            raise SelectionError(f"{component} is incompatible with {platform}")
+            raise SelectionError(f"{component} is not supported or not qualified for {platform}")
         # Termux Lite uses the standalone clipboard adapter and packaging script,
         # not the broad scripts installation and its shared Python dependencies.
         dependencies = set() if platform == "termux" and profile == "lite" and component == "scripts" else DEPENDENCIES.get(component, set())

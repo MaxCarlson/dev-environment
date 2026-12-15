@@ -13,6 +13,6 @@ bash install-wsl.sh -p custom -i dotfiles,scripts
 .\Install-Windows.ps1 -Profile Full -Exclude llm-agent-toolkit
 ```
 
-Python 3 is required to run the planner. `-l` / `-List` lists known components. An excluded required dependency or incompatible explicit selection is an error. `bash install-termux.sh -p lite -x` builds and runs the native Termux Lite candidate; other execution modes currently fail without installation changes.
+Python 3 is required to run the planner. `-l` / `-List` lists known components. An excluded required dependency or an explicit selection not supported by the planner is an error; unqualified components are not assumed to be incompatible. `bash install-termux.sh -p lite -x` builds and runs the native Termux Lite candidate; other execution modes currently fail without installation changes.
 
 The submodules point to pinned revisions and are not initialized recursively; see [upstream initialization](docs/upstreams.md). Build a local standalone candidate with `python build-release.py`. Native Termux qualification, other platform installers, and migration procedures remain under development. Do not use this repository to migrate an existing installation yet.
