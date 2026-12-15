@@ -1,0 +1,50 @@
+"""Select compatible installation components."""
+
+
+class SelectionError(ValueError):
+    """An installation selection cannot be satisfied."""
+
+
+COMPATIBLE = {
+    "dotfiles": {"termux", "wsl", "windows"},
+    "scripts": {"termux", "wsl", "windows"},
+    "shared-python-modules": {"termux", "wsl", "windows"},
+    "W11-powershell": {"windows"},
+    "llm-agent-toolkit": {"wsl", "windows"},
+}
+DEPENDENCIES = {"scripts": {"shared-python-modules"}}
+
+
+def select(platform, profile, *, include=None, exclude=None):
+    if platform not in {"termux", "wsl", "windows"}:
+        raise SelectionError(f"unknown platform: {platform}")
+    if profile not in {"lite", "full", "custom"}:
+        raise SelectionError(f"unknown profile: {profile}")
+    include, exclude = set(include or ()), set(exclude or ())
+    unknown = (include | exclude) - COMPATIBLE.keys()
+    if unknown:
+        raise SelectionError(f"unknown components: {', '.join(sorted(unknown))}")
+    if profile == "custom" and not include:
+        raise SelectionError("custom profile requires include selection")
+    if profile == "custom":
+        chosen = include.copy()
+    elif profile == "lite":
+        chosen = {"dotfiles", "scripts", "shared-python-modules"}
+        if platform == "windows":
+            chosen.add("W11-powershell")
+        chosen |= include
+    else:
+        chosen = {name for name, platforms in COMPATIBLE.items() if platform in platforms} | include
+    chosen -= exclude
+    pending = list(chosen)
+    while pending:
+        component = pending.pop()
+        if platform not in COMPATIBLE[component]:
+            raise SelectionError(f"{component} is incompatible with {platform}")
+        for dependency in DEPENDENCIES.get(component, set()):
+            if dependency in exclude:
+                raise SelectionError(f"{component} requires excluded component {dependency}")
+            if dependency not in chosen:
+                chosen.add(dependency)
+                pending.append(dependency)
+    return chosen

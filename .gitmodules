@@ -1,0 +1,20 @@
+[submodule "upstream/dotfiles"]
+	path = upstream/dotfiles
+	url = git@github.com:MaxCarlson/dotfiles.git
+	branch = main
+[submodule "upstream/scripts"]
+	path = upstream/scripts
+	url = git@github.com:MaxCarlson/scripts.git
+	branch = main
+[submodule "upstream/W11-powershell"]
+	path = upstream/W11-powershell
+	url = git@github.com:MaxCarlson/W11-powershell.git
+	branch = master
+[submodule "upstream/llm-agent-toolkit"]
+	path = upstream/llm-agent-toolkit
+	url = git@github.com:MaxCarlson/llm-agent-toolkit.git
+	branch = main
+[submodule "upstream/shared-python-modules"]
+	path = upstream/shared-python-modules
+	url = git@github.com:MaxCarlson/shared-python-modules.git
+	branch = main
