@@ -1,7 +1,12 @@
 """Read-only installation planning entry point."""
 
 import argparse
+import os
+from pathlib import Path
+import subprocess
 import sys
+import tempfile
+import zipfile
 
 try:
     from .selection import COMPATIBLE, SelectionError, select
@@ -11,6 +16,26 @@ except ImportError:
 
 def _components(value):
     return {item.strip() for item in value.split(",") if item.strip()}
+
+
+def execute_termux_lite():
+    if os.environ.get("PREFIX") != "/data/data/com.termux/files/usr":
+        print("error: native Termux is required", file=sys.stderr)
+        return 1
+    try:
+        try:
+            from .release import build
+        except ImportError:
+            from release import build
+        with tempfile.TemporaryDirectory(prefix="dev-environment-") as directory:
+            archive = build(Path(directory) / "dist")
+            with zipfile.ZipFile(archive) as bundle:
+                bundle.extractall(Path(directory) / "extract")
+            script = Path(directory) / "extract" / "termux-lite" / "install.sh"
+            return subprocess.run(["bash", str(script)], check=False).returncode
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
 
 
 def main(argv=None):
@@ -33,6 +58,8 @@ def main(argv=None):
         print(f"error: {error}", file=sys.stderr)
         return 2
     if args.execute:
+        if args.platform == "termux" and args.profile == "lite" and not args.include and not args.exclude:
+            return execute_termux_lite()
         print("error: installation execution is not implemented", file=sys.stderr)
         return 1
     print(f"Preview: {args.platform} / {args.profile}")

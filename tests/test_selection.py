@@ -25,3 +25,8 @@ def test_unknown_component_fails():
 def test_custom_requires_explicit_selection():
     with pytest.raises(SelectionError, match="include"):
         select("wsl", "custom")
+
+
+def test_explicit_include_and_exclude_conflict():
+    with pytest.raises(SelectionError, match="both"):
+        select("wsl", "custom", include={"dotfiles"}, exclude={"dotfiles"})

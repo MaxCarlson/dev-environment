@@ -1,0 +1,14 @@
+export PATH="$HOME/.local/bin:$PATH"
+export ZSH="$HOME/.local/share/dev-environment/termux-lite/oh-my-zsh"
+ZSH_THEME="robbyrussell"
+plugins=(git)
+source "$ZSH/oh-my-zsh.sh"
+HISTSIZE=30000
+SAVEHIST=30000
+setopt HIST_IGNORE_DUPS SHARE_HISTORY
+eval "$(zoxide init zsh)"
+source "$HOME/.local/share/dev-environment/termux-lite/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh"
+source "$HOME/.local/share/dev-environment/termux-lite/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+alias tn='tmux -f "$HOME/.local/share/dev-environment/termux-lite/config/tmux.conf" new-session'
+alias tl='tmux list-sessions'
+alias ta='tmux attach-session -t'

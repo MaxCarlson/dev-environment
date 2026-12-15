@@ -24,6 +24,8 @@ def select(platform, profile, *, include=None, exclude=None):
     unknown = (include | exclude) - COMPATIBLE.keys()
     if unknown:
         raise SelectionError(f"unknown components: {', '.join(sorted(unknown))}")
+    if include & exclude:
+        raise SelectionError(f"components specified in both include and exclude: {', '.join(sorted(include & exclude))}")
     if profile == "custom" and not include:
         raise SelectionError("custom profile requires include selection")
     if profile == "custom":

@@ -1,0 +1,49 @@
+"""Build a local allowlisted Termux Lite archive."""
+
+import hashlib
+from pathlib import Path, PurePosixPath
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = {
+    "config/termux-lite/install.sh": "install.sh",
+    "config/termux-lite/zshrc": "config/zshrc",
+    "config/termux-lite/tmux.conf": "config/tmux.conf",
+    "config/termux-lite/AI_INSTRUCTIONS.md": "AI_INSTRUCTIONS.md",
+    "config/termux-lite/README.md": "README.md",
+    "config/termux-lite/ATTRIBUTION.md": "ATTRIBUTION.md",
+    "tools/termux_clipboard.py": "tools/termux_clipboard.py",
+    "upstream/scripts/pyscripts/zip_for_llms.py": "tools/zip_for_llms.py",
+}
+UPSTREAM_HASHES = {
+    "upstream/scripts/pyscripts/zip_for_llms.py": "437b6b93ad1cd898e8df47c5a8f5cb82d7282bb34472e1e04cea496d1992046b",
+}
+
+
+def build(destination):
+    sources = []
+    for source, target in sorted(FILES.items()):
+        path = ROOT / source
+        target_path = PurePosixPath(target)
+        if target_path.is_absolute() or ".." in target_path.parts:
+            raise ValueError(f"unsafe archive path: {target}")
+        if path.is_symlink() or not path.is_file():
+            raise FileNotFoundError(f"missing regular source: {path}")
+        if source in UPSTREAM_HASHES:
+            data = path.read_bytes().replace(b"\r\n", b"\n")
+            if hashlib.sha256(data).hexdigest() != UPSTREAM_HASHES[source]:
+                raise ValueError(f"upstream source does not match pinned revision: {source}")
+        sources.append((path, target_path))
+    destination = Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    archive = destination / "termux-lite.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for path, target in sources:
+            bundle.write(path, str(PurePosixPath("termux-lite") / target))
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
+    return archive
+
+
+if __name__ == "__main__":
+    print(build(ROOT / "dist"))

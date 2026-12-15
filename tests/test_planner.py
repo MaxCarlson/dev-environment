@@ -8,6 +8,15 @@ def test_preview_lists_components_without_changing_directory(tmp_path, monkeypat
     assert list(tmp_path.iterdir()) == []
 
 
-def test_execute_fails_closed_until_supported(capsys):
-    assert main(["--platform", "termux", "--profile", "lite", "--execute"]) != 0
+def test_unsupported_execution_fails_closed(capsys):
+    assert main(["--platform", "wsl", "--profile", "full", "--execute"]) != 0
     assert "not implemented" in capsys.readouterr().err
+
+
+def test_termux_lite_execution_dispatches_only_supported_selection(monkeypatch):
+    from tools import install
+
+    calls = []
+    monkeypatch.setattr(install, "execute_termux_lite", lambda: calls.append(True) or 0, raising=False)
+    assert main(["--platform", "termux", "--profile", "lite", "--execute"]) == 0
+    assert calls == [True]
