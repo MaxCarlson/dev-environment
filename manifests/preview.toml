@@ -1,0 +1,13 @@
+# Preview-only smoke test. It does not install or qualify an environment.
+[project]
+name = "dev-environment-preview"
+submodules = "none"
+git_metadata = false
+
+[targets.wsl]
+test = [
+    ["bash", "install-wsl.sh", "-p", "lite"],
+    ["bash", "install-wsl.sh", "-p", "full"],
+    ["bash", "install-wsl.sh", "-p", "custom", "-i", "dotfiles,scripts"],
+]
+timeout_seconds = 120

@@ -2,6 +2,8 @@
 
 Candidate revision: obtain the exact checkout SHA with `git rev-parse HEAD`. The Termux archive is local-only; obtain its checksum from `dist/termux-lite.zip.sha256` and retain both the archive and checksum with the tested revision. Do not publish the archive without authorization.
 
+`manifests/preview.toml` matches the integration-lab manifest interface inspected at `df60263f055ab5cefab41b63d87fd0f230b5b644`. It requests no submodules or Git metadata and runs WSL preview commands only. It is useful for an incremental guest smoke test and must not be recorded as installation, reinstallation, Termux, or final cross-platform qualification. Agent B owns the lab and guest execution; no lab code is imported by this repository.
+
 The general entry points default to preview. Success is exit 0, invalid arguments or selection conflicts exit 2, and unsupported execution and operational failures return nonzero. The only implemented execution route is `bash install-termux.sh -p lite -x`. Other profiles and platforms are previews, not supported installations. No normal profile includes integration-lab.
 
 Build with `python build-release.py`. In a disposable native Termux guest, unpack the archive into an empty directory and run `bash termux-lite/install.sh`. Run the same command again for reinstall qualification. The installer installs native packages and modifies that guest's `.zshrc` and user-local files. Do not run it against production without separate approval. A matching Termux:API Android app and permission are required to test clipboard behavior. Record command output and exit status; installation and clipboard tests are not yet qualified.
