@@ -6,9 +6,12 @@ required_submodules = ["upstream/scripts", "upstream/W11-powershell"]
 git_metadata = false
 
 [targets.termux]
-install = []
+install = [
+    ["python3", "-m", "venv", ".venv"],
+    [".venv/bin/python", "-m", "pip", "install", "-q", "pytest"],
+]
 test = [
     ["bash", "install-termux.sh", "-p", "lite"],
-    ["python3", "-m", "pytest", "-q", "tests"],
+    [".venv/bin/python", "-m", "pytest", "-q", "tests"],
 ]
 timeout_seconds = 600

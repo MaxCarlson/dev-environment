@@ -8,7 +8,7 @@ git_metadata = false
 [targets.wsl]
 install = [["bash", "install-wsl.sh", "-p", "lite", "-x"]]
 test = [
-    ["zsh", "-ic", "command -v c2c && command -v rwc && command -v gcb && command -v scb && command -v otc && command -v tmuxcp && command -v zip-for-llms && command -v tmux"],
+    ["zsh", "-ic", "for cmd in c2c rwc gcb scb otc tmuxcp zip-for-llms tmux; do case \"$(whence -w \"$cmd\")\" in *\" command\") ;; *) whence -w \"$cmd\" >&2; exit 1;; esac; done"],
     ["python3", "-c", "from pathlib import Path; p=Path.home()/'.zshrc'; s=p.read_text(encoding='utf-8'); assert s.count('# dev-environment begin') == 1 and s.count('# dev-environment end') == 1"],
 ]
 timeout_seconds = 900

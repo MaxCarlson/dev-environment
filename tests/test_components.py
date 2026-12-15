@@ -6,12 +6,17 @@ from tools import components, install
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _mock_windows_host(monkeypatch):
+    monkeypatch.delenv("PREFIX", raising=False)
+    monkeypatch.setattr(components.sys, "platform", "win32")
+
+
 def test_windows_full_executes_bounded_components_without_personal_setup(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     calls = []
 
-    monkeypatch.setattr(components.sys, "platform", "win32")
+    _mock_windows_host(monkeypatch)
     monkeypatch.setattr(components.venv, "create", lambda path, with_pip=True: (path / "Scripts").mkdir(parents=True, exist_ok=True) or (path / "Scripts" / "python.exe").write_text("", encoding="utf-8"))
     monkeypatch.setattr(components.windows_install, "install", lambda root, h: calls.append(("windows_install", h)) or 0)
 
@@ -56,7 +61,7 @@ def test_custom_shared_python_modules_supports_explicit_wheelhouse(tmp_path, mon
     _write_mock_wheelhouse(wheelhouse)
     calls = []
 
-    monkeypatch.setattr(components.sys, "platform", "win32")
+    _mock_windows_host(monkeypatch)
     monkeypatch.setattr(components.venv, "create", lambda path, with_pip=True: (path / "Scripts").mkdir(parents=True, exist_ok=True) or (path / "Scripts" / "python.exe").write_text("", encoding="utf-8"))
 
     def fake_run(cmd, check=False):
@@ -89,7 +94,7 @@ def test_missing_wheelhouse_directory_fails_closed(tmp_path, monkeypatch):
 
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setattr(components.sys, "platform", "win32")
+    _mock_windows_host(monkeypatch)
     with pytest.raises(ValueError, match="wheelhouse directory does not exist"):
         components.execute_selection(
             "windows",
@@ -145,7 +150,7 @@ def test_wheelhouse_preflight_blocks_incompatible_selection_before_mutation(tmp_
     home.mkdir()
     wheelhouse = tmp_path / "wheels"
     _write_mock_wheelhouse(wheelhouse)
-    monkeypatch.setattr(components.sys, "platform", "win32")
+    _mock_windows_host(monkeypatch)
 
     with pytest.raises(ValueError, match="does not support --wheelhouse"):
         components.execute_selection(
@@ -249,7 +254,7 @@ def test_wheelhouse_metadata_verification_code_executes_real_python(tmp_path, mo
     venv_py.parent.mkdir(parents=True)
     venv_py.write_text("", encoding="utf-8")
 
-    monkeypatch.setattr(components.sys, "platform", "win32")
+    _mock_windows_host(monkeypatch)
     env = os.environ.copy()
     env["PYTHONPATH"] = str(site_dir)
 

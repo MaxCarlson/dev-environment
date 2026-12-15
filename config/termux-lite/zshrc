@@ -3,6 +3,7 @@ export ZSH="$HOME/.local/share/dev-environment/termux-lite/oh-my-zsh"
 ZSH_THEME="robbyrussell"
 plugins=(git)
 source "$ZSH/oh-my-zsh.sh"
+unalias gcb 2>/dev/null || true
 HISTSIZE=30000
 SAVEHIST=30000
 setopt HIST_IGNORE_DUPS SHARE_HISTORY

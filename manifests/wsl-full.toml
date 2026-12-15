@@ -13,7 +13,7 @@ git_metadata = false
 [targets.wsl]
 install = [["bash", "install-wsl.sh", "-p", "full", "-x"]]
 test = [
-    ["zsh", "-ic", "command -v c2c && command -v rwc && command -v zip-for-llms && command -v tmux"],
+    ["zsh", "-ic", "for cmd in c2c rwc zip-for-llms tmux; do case \"$(whence -w \"$cmd\")\" in *\" command\") ;; *) whence -w \"$cmd\" >&2; exit 1;; esac; done"],
     ["sh", "-c", "$HOME/.local/share/dev-environment/venvs/shared-python-modules/bin/python -m pip check"],
 ]
 timeout_seconds = 1200

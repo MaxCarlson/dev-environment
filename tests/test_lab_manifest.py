@@ -25,15 +25,30 @@ def test_termux_and_full_manifests_declare_required_submodules_and_safe_paths():
 
     termux_preview = tomllib.loads((root / "manifests/termux-preview.toml").read_text(encoding="utf-8"))
     assert termux_preview["project"]["required_submodules"] == ["upstream/scripts", "upstream/W11-powershell"]
-    assert not termux_preview["targets"]["termux"]["install"]
+    assert termux_preview["targets"]["termux"]["install"] == [
+        ["python3", "-m", "venv", ".venv"],
+        [".venv/bin/python", "-m", "pip", "install", "-q", "pytest"],
+    ]
+    assert termux_preview["targets"]["termux"]["test"] == [
+        ["bash", "install-termux.sh", "-p", "lite"],
+        [".venv/bin/python", "-m", "pytest", "-q", "tests"],
+    ]
 
     termux_lite = tomllib.loads((root / "manifests/termux-lite.toml").read_text(encoding="utf-8"))
     assert termux_lite["targets"]["termux"]["install"] == [["bash", "install-termux.sh", "-p", "lite", "-x"]]
     termux_tests = "\n".join(" ".join(cmd) for cmd in termux_lite["targets"]["termux"]["test"])
     assert "/tmp" not in termux_tests
+    assert "command -v" not in termux_tests
+    assert "whence -w" in termux_tests
+    for tool_name in ("c2c", "rwc", "gcb", "scb", "otc", "tmuxcp", "zip-for-llms", "tmux", "fzf", "zoxide", "fd", "rg", "eza", "bat", "tree"):
+        assert tool_name in termux_tests
     assert "show-options -g history-limit" in termux_tests
     assert "otc " in termux_tests and "gcb" in termux_tests
     assert "mktemp -d" in termux_tests and "$work/src" in termux_tests and "zip-for-llms" in termux_tests
+
+    wsl_lite = tomllib.loads((root / "manifests/wsl-lite.toml").read_text(encoding="utf-8"))
+    wsl_lite_tests = "\n".join(" ".join(cmd) for cmd in wsl_lite["targets"]["wsl"]["test"])
+    assert "command -v" not in wsl_lite_tests and "whence -w" in wsl_lite_tests
 
     wsl_full = tomllib.loads((root / "manifests/wsl-full.toml").read_text(encoding="utf-8"))
     assert "upstream/llm-agent-toolkit" in wsl_full["project"]["required_submodules"]
@@ -42,3 +57,12 @@ def test_termux_and_full_manifests_declare_required_submodules_and_safe_paths():
     win_full = tomllib.loads((root / "manifests/windows-full.toml").read_text(encoding="utf-8"))
     assert "upstream/W11-powershell" in win_full["project"]["required_submodules"]
     assert win_full["targets"]["windows"]["install"] == [["pwsh", "-NoProfile", "-File", "Install-Windows.ps1", "-Profile", "Full", "-Execute"]]
+
+
+def test_termux_zshrc_preserves_git_plugin_and_unaliases_gcb():
+    zshrc = (Path(__file__).parents[1] / "config/termux-lite/zshrc").read_text(encoding="utf-8")
+    lines = [line.strip() for line in zshrc.splitlines()]
+    assert "plugins=(git)" in lines
+    source_idx = lines.index('source "$ZSH/oh-my-zsh.sh"')
+    unalias_idx = next(i for i, line in enumerate(lines) if line.startswith("unalias gcb"))
+    assert unalias_idx > source_idx
