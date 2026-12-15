@@ -56,7 +56,7 @@ def test_custom_shared_python_modules_supports_explicit_wheelhouse(tmp_path, mon
     rc = components.execute_selection(
         "windows",
         "custom",
-        {"shared-python-modules"},
+        {"shared-python-modules", "llm-agent-toolkit"},
         ROOT,
         home,
         wheelhouse=wheelhouse,
@@ -66,6 +66,7 @@ def test_custom_shared_python_modules_supports_explicit_wheelhouse(tmp_path, mon
     assert "--find-links" in calls[0]
     assert str(wheelhouse) in calls[0]
     assert calls[1][-2:] == ["pip", "check"]
+    assert any("--find-links" in cmd and str(wheelhouse) in cmd and "--execute" in cmd for cmd in calls)
 
 
 def test_install_cli_dispatches_windows_lite(monkeypatch):

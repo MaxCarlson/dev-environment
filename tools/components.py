@@ -88,24 +88,24 @@ def install_scripts(root, *, run=None, python_exe=None):
     ).returncode
 
 
-def install_toolkit(root, *, run=None, python_exe=None):
+def install_toolkit(root, *, wheelhouse=None, run=None, python_exe=None):
     """Install the bounded core profile of llm-agent-toolkit without mutating user PATH."""
     rc = ensure_submodule(root, "upstream/llm-agent-toolkit", run=run)
     if rc:
         return rc
     runner = run or subprocess.run
     interpreter = python_exe or sys.executable
-    return runner(
-        [
-            interpreter,
-            str(Path(root) / "upstream" / "llm-agent-toolkit" / "setup.py"),
-            "--profile",
-            "core",
-            "--no-path",
-            "--execute",
-        ],
-        check=False,
-    ).returncode
+    cmd = [
+        interpreter,
+        str(Path(root) / "upstream" / "llm-agent-toolkit" / "setup.py"),
+        "--profile",
+        "core",
+        "--no-path",
+        "--execute",
+    ]
+    if wheelhouse is not None:
+        cmd.extend(["--find-links", str(wheelhouse)])
+    return runner(cmd, check=False).returncode
 
 
 def _check_platform_environment(platform_name, root, home):
@@ -187,7 +187,7 @@ def execute_selection(
         elif component == "llm-agent-toolkit":
             if platform_name == "termux":
                 raise ValueError("llm-agent-toolkit is not supported on termux")
-            rc = install_toolkit(root, run=run, python_exe=python_exe)
+            rc = install_toolkit(root, wheelhouse=wheelhouse, run=run, python_exe=python_exe)
             if rc:
                 return rc
     return 0

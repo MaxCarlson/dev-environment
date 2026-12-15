@@ -1,0 +1,14 @@
+# Guest-only Windows Lite candidate. Does not qualify Full/Custom or interactive desktop features.
+[project]
+name = "dev-environment-windows-lite"
+submodules = "none"
+required_submodules = ["upstream/scripts", "upstream/W11-powershell"]
+git_metadata = false
+
+[targets.windows]
+install = [["pwsh", "-NoProfile", "-File", "Install-Windows.ps1", "-Profile", "Lite", "-Execute"]]
+test = [
+    ["pwsh", "-NoProfile", "-Command", "foreach ($c in 'c2c','rwc','gcb','scb','otc','zip-for-llms') { $p = Join-Path $HOME \".local\\bin\\$c.cmd\"; if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw \"missing $p\" } }"],
+    ["python", "-c", "from tools.windows_install import default_profile_path; from pathlib import Path; s = default_profile_path(Path.home()).read_text(encoding='utf-8'); assert s.count('# dev-environment begin') == 1 and s.count('# dev-environment end') == 1"],
+]
+timeout_seconds = 900
