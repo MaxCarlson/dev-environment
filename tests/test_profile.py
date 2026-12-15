@@ -144,6 +144,7 @@ def test_new_profile_fallback_without_os_link(tmp_path, monkeypatch):
     assert racing.read_text(encoding="utf-8") == "concurrent user file"
 
 
+@pytest.mark.skipif(not hasattr(os, "link"), reason="os.link unavailable")
 def test_new_profile_fallback_when_os_link_permission_denied(tmp_path, monkeypatch):
     def denied_link(source, destination):
         raise PermissionError("SELinux link denied")

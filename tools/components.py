@@ -71,7 +71,10 @@ def install_shared_python_modules(root, home, *, wheelhouse=None, run=None):
     vpy = _venv_python(venv_dir)
     if not vpy.is_file():
         venv_dir.parent.mkdir(parents=True, exist_ok=True)
-        venv.create(venv_dir, with_pip=True)
+        if os.environ.get("PREFIX") == "/data/data/com.termux/files/usr":
+            venv.create(venv_dir, with_pip=True, system_site_packages=True)
+        else:
+            venv.create(venv_dir, with_pip=True)
     runner = run or subprocess.run
     if wheelhouse is not None:
         # Exclusive wheelhouse mode: install qualified wheel distributions by name

@@ -94,3 +94,33 @@ def test_install_cli_dispatches_windows_lite(monkeypatch):
     monkeypatch.setattr(install, "execute_windows_lite", lambda: calls.append(True) or 0)
     assert install.main(["--platform", "windows", "--profile", "lite", "--execute"]) == 0
     assert calls == [True]
+
+
+def test_termux_shared_python_modules_enables_system_site_packages(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    wheelhouse = tmp_path / "wheels"
+    wheelhouse.mkdir()
+    venv_calls = []
+
+    monkeypatch.setenv("PREFIX", "/data/data/com.termux/files/usr")
+    monkeypatch.setattr(components.sys, "platform", "linux")
+
+    def fake_create(path, with_pip=True, system_site_packages=False):
+        venv_calls.append((path, with_pip, system_site_packages))
+        (path / "bin").mkdir(parents=True, exist_ok=True)
+        (path / "bin" / "python").write_text("", encoding="utf-8")
+
+    monkeypatch.setattr(components.venv, "create", fake_create)
+    rc = components.execute_selection(
+        "termux",
+        "custom",
+        {"shared-python-modules"},
+        ROOT,
+        home,
+        wheelhouse=wheelhouse,
+        run=lambda cmd, check=False: subprocess.CompletedProcess(cmd, 0),
+    )
+    assert rc == 0
+    assert len(venv_calls) == 1
+    assert venv_calls[0][1:] == (True, True)

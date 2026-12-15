@@ -2,14 +2,14 @@
 
 The integration repository is public by the owner's explicit instruction. Some upstream repositories and nested submodules require separate private access; access to this repository does not grant access to them. The standalone Lite archive contains only its allowlisted sources and requires no private Git access to install.
 
-The five gitlinks are pinned as follows, reconciled against the physical ARM64 Termux closeout targets (`W11-powershell` unchanged). In `scripts`, `d43b95fd3ea9768aca1daf4fb1b1744705d31732` is selected over `main` tip `ff90481c` (which only adds the closeout report doc). `pyscripts/zip_for_llms.py` is unchanged from `632eedb1`.
+The five gitlinks are pinned as follows, reconciled against the physical ARM64 Termux closeout targets (`W11-powershell` unchanged) and updated `llm-agent-toolkit` `main` (`84361b6ce35ad6a7add826210149cec370b37b94`, operational on Windows and including WSL-qualified `1f59ed7`; Termux remains excluded/unqualified due to upstream `maturin` Rust-wheel gaps). In `scripts`, `d43b95fd3ea9768aca1daf4fb1b1744705d31732` is selected over `main` tip `ff90481c` (which only adds the closeout report doc). `pyscripts/zip_for_llms.py` is unchanged from `632eedb1`.
 
 | Repository | Branch | Pinned commit |
 | --- | --- | --- |
 | dotfiles | main | `02c6192395c437b520ad638779bd2cd8d0fde3a4` |
 | scripts | main | `d43b95fd3ea9768aca1daf4fb1b1744705d31732` |
 | W11-powershell | master | `78ac9fce4b136837a411cc1ac8e94578972bf606` |
-| llm-agent-toolkit | main | `bcaf77e6c5e2c5bf08c38e03b1b65358a90998ad` |
+| llm-agent-toolkit | main | `84361b6ce35ad6a7add826210149cec370b37b94` |
 | shared-python-modules | main | `4db96795f7b74d8080e12955c5062d274b70a455` |
 
 Clone without recursion, then explicitly initialize only sources required for your work. Until this feature branch is integrated, specify it when cloning:
