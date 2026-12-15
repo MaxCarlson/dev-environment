@@ -7,6 +7,8 @@ from tools import release
 
 
 def test_release_includes_only_explicit_files(tmp_path, monkeypatch):
+    import hashlib
+
     monkeypatch.setattr(release, "ROOT", tmp_path)
     monkeypatch.setattr(release, "FILES", {"a.txt": "a.txt"})
     (tmp_path / "a.txt").write_text("safe", encoding="utf-8")
@@ -14,13 +16,51 @@ def test_release_includes_only_explicit_files(tmp_path, monkeypatch):
     archive = release.build(tmp_path / "out")
     with zipfile.ZipFile(archive) as bundle:
         assert bundle.namelist() == ["termux-lite/a.txt"]
-    assert archive.with_suffix(".zip.sha256").is_file()
+    expected = hashlib.sha256(archive.read_bytes()).hexdigest()
+    assert archive.with_suffix(".zip.sha256").read_text(encoding="ascii") == f"{expected}  termux-lite.zip\n"
 
 
 def test_release_fails_if_allowlisted_source_missing(tmp_path, monkeypatch):
     monkeypatch.setattr(release, "ROOT", tmp_path)
     monkeypatch.setattr(release, "FILES", {"missing": "missing"})
     with pytest.raises(FileNotFoundError):
+        release.build(tmp_path / "out")
+
+
+def test_release_rejects_duplicate_archive_paths(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "ROOT", tmp_path)
+    monkeypatch.setattr(release, "FILES", {"a": "Same", "b": "same"})
+    (tmp_path / "a").write_text("one", encoding="utf-8")
+    (tmp_path / "b").write_text("two", encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate"):
+        release.build(tmp_path / "out")
+
+
+def test_release_rejects_file_directory_conflict(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "ROOT", tmp_path)
+    monkeypatch.setattr(release, "FILES", {"a": "config", "b": "config/file"})
+    (tmp_path / "a").write_text("one", encoding="utf-8")
+    (tmp_path / "b").write_text("two", encoding="utf-8")
+    with pytest.raises(ValueError, match="conflict"):
+        release.build(tmp_path / "out")
+
+
+def test_release_rejects_sources_outside_repo(tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (tmp_path / "outside").write_text("private", encoding="utf-8")
+    monkeypatch.setattr(release, "ROOT", root)
+    monkeypatch.setattr(release, "FILES", {"../outside": "file"})
+    with pytest.raises(ValueError, match="outside"):
+        release.build(tmp_path / "out")
+
+
+@pytest.mark.parametrize("target", ["../escape", "C:/escape", r"..\escape"])
+def test_release_rejects_parent_traversal(tmp_path, monkeypatch, target):
+    monkeypatch.setattr(release, "ROOT", tmp_path)
+    monkeypatch.setattr(release, "FILES", {"a": target})
+    (tmp_path / "a").write_text("safe", encoding="utf-8")
+    with pytest.raises(ValueError, match="unsafe"):
         release.build(tmp_path / "out")
 
 

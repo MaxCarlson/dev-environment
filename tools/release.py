@@ -1,7 +1,7 @@
 """Build a local allowlisted Termux Lite archive."""
 
 import hashlib
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,11 +23,21 @@ UPSTREAM_HASHES = {
 
 def build(destination):
     sources = []
+    targets = set()
     for source, target in sorted(FILES.items()):
         path = ROOT / source
+        if ROOT.resolve() not in path.resolve().parents:
+            raise ValueError(f"source outside repository: {source}")
         target_path = PurePosixPath(target)
-        if target_path.is_absolute() or ".." in target_path.parts:
+        if (not target_path.parts or target_path.is_absolute() or ".." in target_path.parts
+                or "\\" in target or PureWindowsPath(target).drive):
             raise ValueError(f"unsafe archive path: {target}")
+        folded_target = str(target_path).casefold()
+        if folded_target in targets:
+            raise ValueError(f"duplicate archive path: {target}")
+        if any(folded_target.startswith(existing + "/") or existing.startswith(folded_target + "/") for existing in targets):
+            raise ValueError(f"archive file/directory conflict: {target}")
+        targets.add(folded_target)
         if path.is_symlink() or not path.is_file():
             raise FileNotFoundError(f"missing regular source: {path}")
         if source in UPSTREAM_HASHES:
