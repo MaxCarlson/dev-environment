@@ -13,9 +13,10 @@ def test_preview_lists_components_without_changing_directory(tmp_path, monkeypat
     assert list(tmp_path.iterdir()) == []
 
 
-def test_unsupported_execution_fails_closed(capsys):
-    assert main(["--platform", "wsl", "--profile", "full", "--execute"]) != 0
-    assert "not implemented" in capsys.readouterr().err
+def test_unsupported_execution_fails_closed(monkeypatch, capsys):
+    monkeypatch.delenv("PREFIX", raising=False)
+    assert main(["--platform", "termux", "--profile", "full", "--execute"]) != 0
+    assert "native Termux is required" in capsys.readouterr().err
 
 
 def test_full_preview_explains_unavailable_components(capsys):

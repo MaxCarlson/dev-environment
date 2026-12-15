@@ -75,6 +75,35 @@ def execute_wsl_lite():
         return 1
 
 
+def execute_windows_lite():
+    if sys.platform != "win32":
+        print("error: Windows is required", file=sys.stderr)
+        return 1
+    try:
+        root = Path(__file__).resolve().parents[1]
+        for sub in ("upstream/scripts", "upstream/W11-powershell"):
+            marker = (
+                root / "upstream/scripts/pyscripts/zip_for_llms.py"
+                if sub == "upstream/scripts"
+                else root / "upstream/W11-powershell/Modules/SessionTools.psm1"
+            )
+            if not marker.is_file():
+                result = subprocess.run(
+                    ["git", "-C", str(root), "submodule", "update", "--init", "--", sub],
+                    check=False,
+                )
+                if result.returncode:
+                    return result.returncode
+        try:
+            from .windows_install import install
+        except ImportError:
+            from windows_install import install
+        return install(root, Path.home())
+    except (OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=("termux", "wsl", "windows"))
@@ -84,6 +113,7 @@ def main(argv=None):
     parser.add_argument("-x", "--execute", action="store_true")
     parser.add_argument("-l", "--list", action="store_true")
     parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("--wheelhouse", type=Path, default=None, help="Optional local wheel directory (default: PyPI)")
     args = parser.parse_args(argv)
     if args.list:
         for name, platforms in sorted(COMPATIBLE.items()):
@@ -99,8 +129,26 @@ def main(argv=None):
             return execute_termux_lite()
         if args.platform == "wsl" and args.profile == "lite" and not args.include and not args.exclude:
             return execute_wsl_lite()
-        print("error: installation execution is not implemented", file=sys.stderr)
-        return 1
+        if args.platform == "windows" and args.profile == "lite" and not args.include and not args.exclude:
+            return execute_windows_lite()
+        try:
+            try:
+                from .components import execute_selection
+            except ImportError:
+                from components import execute_selection
+            root = Path(__file__).resolve().parents[1]
+            return execute_selection(
+                args.platform,
+                args.profile,
+                selected,
+                root,
+                Path.home(),
+                wheelhouse=args.wheelhouse,
+                termux_lite_runner=execute_termux_lite,
+            )
+        except (OSError, ValueError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
     print(f"Preview: {args.platform} / {args.profile}")
     for name in sorted(selected):
         print(f"  {name}")
