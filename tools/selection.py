@@ -31,7 +31,9 @@ def select(platform, profile, *, include=None, exclude=None):
     if profile == "custom":
         chosen = include.copy()
     elif profile == "lite":
-        chosen = {"dotfiles", "scripts", "shared-python-modules"}
+        chosen = {"dotfiles", "scripts"}
+        if platform != "termux":
+            chosen.add("shared-python-modules")
         if platform == "windows":
             chosen.add("W11-powershell")
         chosen |= include
@@ -43,7 +45,10 @@ def select(platform, profile, *, include=None, exclude=None):
         component = pending.pop()
         if platform not in COMPATIBLE[component]:
             raise SelectionError(f"{component} is incompatible with {platform}")
-        for dependency in DEPENDENCIES.get(component, set()):
+        # Termux Lite uses the standalone clipboard adapter and packaging script,
+        # not the broad scripts installation and its shared Python dependencies.
+        dependencies = set() if platform == "termux" and profile == "lite" and component == "scripts" else DEPENDENCIES.get(component, set())
+        for dependency in dependencies:
             if dependency in exclude:
                 raise SelectionError(f"{component} requires excluded component {dependency}")
             if dependency not in chosen:

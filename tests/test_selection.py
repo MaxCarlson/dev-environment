@@ -4,7 +4,7 @@ from tools.selection import SelectionError, select
 
 
 def test_lite_includes_compatible_components():
-    assert select("termux", "lite") == {"dotfiles", "scripts", "shared-python-modules"}
+    assert select("termux", "lite") == {"dotfiles", "scripts"}
 
 
 def test_excluding_required_dependency_fails():

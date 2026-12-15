@@ -31,7 +31,7 @@ def test_invalid_selection_is_rejected_before_execution(monkeypatch, capsys):
     def fail():
         raise AssertionError("must not execute")
     monkeypatch.setattr(install, "execute_termux_lite", fail)
-    result = main(["--platform", "termux", "--profile", "lite", "--exclude", "shared-python-modules", "--execute"])
+    result = main(["--platform", "termux", "--profile", "custom", "--include", "scripts", "--exclude", "shared-python-modules", "--execute"])
     assert result == 2
     assert "shared-python-modules" in capsys.readouterr().err
 
