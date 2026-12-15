@@ -1,6 +1,11 @@
 from tools.install import main
 
 
+def test_default_profile_is_lite(capsys):
+    assert main(["--platform", "wsl"]) == 0
+    assert "Preview: wsl / lite" in capsys.readouterr().out
+
+
 def test_preview_lists_components_without_changing_directory(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["--platform", "termux", "--profile", "lite"]) == 0
@@ -11,6 +16,24 @@ def test_preview_lists_components_without_changing_directory(tmp_path, monkeypat
 def test_unsupported_execution_fails_closed(capsys):
     assert main(["--platform", "wsl", "--profile", "full", "--execute"]) != 0
     assert "not implemented" in capsys.readouterr().err
+
+
+def test_full_preview_explains_incompatible_components(capsys):
+    assert main(["--platform", "termux", "--profile", "full"]) == 0
+    output = capsys.readouterr().out
+    assert "W11-powershell" in output
+    assert "incompatible" in output
+
+
+def test_invalid_selection_is_rejected_before_execution(monkeypatch, capsys):
+    from tools import install
+
+    def fail():
+        raise AssertionError("must not execute")
+    monkeypatch.setattr(install, "execute_termux_lite", fail)
+    result = main(["--platform", "termux", "--profile", "lite", "--exclude", "shared-python-modules", "--execute"])
+    assert result == 2
+    assert "shared-python-modules" in capsys.readouterr().err
 
 
 def test_termux_lite_execution_dispatches_only_supported_selection(monkeypatch):

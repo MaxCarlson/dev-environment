@@ -72,6 +72,10 @@ def main(argv=None):
     print(f"Preview: {args.platform} / {args.profile}")
     for name in sorted(selected):
         print(f"  {name}")
+    if args.profile == "full":
+        unavailable = sorted(name for name, platforms in COMPATIBLE.items() if args.platform not in platforms)
+        if unavailable:
+            print(f"Omitted as incompatible with {args.platform}: {', '.join(unavailable)}")
     print("No changes made. Use --execute for supported profiles.")
     return 0
 
