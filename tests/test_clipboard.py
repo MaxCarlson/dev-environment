@@ -21,6 +21,12 @@ def test_multiple_files_are_individually_wrapped(tmp_path):
     assert formatted.count("```") == 4
 
 
+def test_wrapping_does_not_strip_trailing_spaces(tmp_path):
+    path = tmp_path / "sample.txt"
+    path.write_text("keep spaces  \n\n", encoding="utf-8")
+    assert "keep spaces  \n\n```" in clip.format_files([path], wrap=True)
+
+
 def test_failed_or_empty_clipboard_never_replaces_file(tmp_path, monkeypatch):
     path = tmp_path / "target"
     path.write_text("keep", encoding="utf-8")
@@ -36,6 +42,18 @@ def test_output_captures_both_streams_and_returns_command_status(monkeypatch):
     monkeypatch.setattr(clip.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], 7, stdout="out", stderr="err"))
     monkeypatch.setattr(clip, "write_clipboard", saved.append)
     assert clip.capture_command(["fake"]) == 7
+    assert "out" in saved[0] and "err" in saved[0]
+
+
+def test_capture_runs_real_command_and_returns_nonzero(monkeypatch):
+    import sys
+
+    saved = []
+    monkeypatch.setattr(clip, "write_clipboard", saved.append)
+    status = clip.capture_command([
+        sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); sys.exit(7)"
+    ])
+    assert status == 7
     assert "out" in saved[0] and "err" in saved[0]
 
 
