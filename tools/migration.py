@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -45,7 +46,9 @@ def inspect_checkout(name, legacy_path, target_path, run=None):
         "exists": legacy_path.exists(),
         "is_symlink": legacy_path.is_symlink(),
         "has_venv": (legacy_path / ".venv").exists(),
+        "has_nested_submodules": (legacy_path / ".gitmodules").is_file(),
         "dirty_count": 0,
+        "ahead_count": 0,
         "worktree_count": 0,
         "branch": None,
         "head": None,
@@ -62,13 +65,15 @@ def inspect_checkout(name, legacy_path, target_path, run=None):
     head = _git_output(legacy_path, ["rev-parse", "HEAD"], run=run)
     status = _git_output(legacy_path, ["status", "--porcelain"], run=run)
     worktrees = _git_output(legacy_path, ["worktree", "list", "--porcelain"], run=run)
+    ahead = _git_output(legacy_path, ["rev-list", "--count", "@{u}..HEAD"], run=run)
 
     record["branch"] = branch.strip() if branch else None
     record["head"] = head.strip() if head else None
     record["dirty_count"] = len([line for line in (status or "").splitlines() if line.strip()])
+    record["ahead_count"] = int(ahead.strip()) if ahead and ahead.strip().isdigit() else 0
     record["worktree_count"] = len([line for line in (worktrees or "").splitlines() if line.startswith("worktree ")])
 
-    if record["dirty_count"] > 0 or record["worktree_count"] > 1:
+    if record["dirty_count"] > 0 or record["ahead_count"] > 0 or record["worktree_count"] > 1:
         record["action"] = "preserve-active-dev"
     elif record["has_venv"]:
         record["action"] = "stage-and-recreate-venv"
@@ -84,6 +89,7 @@ def inspect_profile_state(profile_path):
         "path": str(profile_path),
         "exists": profile_path.exists(),
         "is_symlink": profile_path.is_symlink(),
+        "is_hardlink": profile_path.stat().st_nlink > 1 if profile_path.exists() and not profile_path.is_symlink() else False,
         "has_managed_block": False,
         "has_w11_bootstrap": False,
     }
@@ -106,12 +112,19 @@ def build_migration_preview(root, home, *, legacy_base=None, profile_path=None, 
     profiles = [inspect_profile_state(home / ".zshrc")]
     ps_profile = Path(profile_path) if profile_path is not None else default_profile_path(home)
     profiles.append(inspect_profile_state(ps_profile))
+    tokens = (*REPOS, "dev-environment")
+    matching_path_entries = [
+        entry
+        for entry in os.environ.get("PATH", "").split(os.pathsep)
+        if entry and any(token.lower() in entry.lower() for token in tokens)
+    ]
     return {
         "dry_run": True,
         "root": str(root),
         "legacy_base": str(base),
         "checkouts": checkouts,
         "profiles": profiles,
+        "matching_path_entries": matching_path_entries,
         "rollback_steps": [
             "Keep all existing legacy checkouts and .venv directories untouched during side-by-side staging.",
             "If cutover validation fails, run tools.profile.remove_profile() on the target profile and restore original PATH/env entries.",

@@ -21,6 +21,8 @@ def test_migration_preview_is_read_only_and_preserves_dirty_or_multi_worktree_ch
             return subprocess.CompletedProcess(cmd, 0, stdout=" M foo.py\n", stderr="")
         if "worktree" in cmd:
             return subprocess.CompletedProcess(cmd, 0, stdout="worktree a\nworktree b\n", stderr="")
+        if "rev-list" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout="2\n", stderr="")
         if "--abbrev-ref" in cmd:
             return subprocess.CompletedProcess(cmd, 0, stdout="main\n", stderr="")
         return subprocess.CompletedProcess(cmd, 0, stdout="deadbeef\n", stderr="")
@@ -36,8 +38,10 @@ def test_migration_preview_is_read_only_and_preserves_dirty_or_multi_worktree_ch
     by_name = {c["name"]: c for c in preview["checkouts"]}
     assert by_name["scripts"]["action"] == "preserve-active-dev"
     assert by_name["scripts"]["dirty_count"] == 1
+    assert by_name["scripts"]["ahead_count"] == 2
     assert by_name["scripts"]["worktree_count"] == 2
     assert by_name["scripts"]["has_venv"] is True
     assert by_name["dotfiles"]["action"] == "absent"
+    assert "matching_path_entries" in preview
     assert "Migration Preview" in migration.format_migration_preview(preview)
     assert zshrc.read_text(encoding="utf-8") == "# user zsh\n"

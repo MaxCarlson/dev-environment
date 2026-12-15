@@ -1,0 +1,20 @@
+# Guest-only Windows Full candidate (bounded core execution).
+[project]
+name = "dev-environment-windows-full"
+submodules = "none"
+required_submodules = [
+    "upstream/dotfiles",
+    "upstream/scripts",
+    "upstream/W11-powershell",
+    "upstream/shared-python-modules",
+    "upstream/llm-agent-toolkit",
+]
+git_metadata = false
+
+[targets.windows]
+install = [["pwsh", "-NoProfile", "-File", "Install-Windows.ps1", "-Profile", "Full", "-Execute"]]
+test = [
+    ["pwsh", "-NoProfile", "-Command", "Get-Command c2c, rwc, gcb, scb, otc, zip-for-llms | Out-Null"],
+    ["pwsh", "-NoProfile", "-Command", "& (Join-Path $HOME '.local/share/dev-environment/venvs/shared-python-modules/Scripts/python.exe') -m pip check"],
+]
+timeout_seconds = 1200

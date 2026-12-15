@@ -1,0 +1,16 @@
+# Guest-only Termux Lite candidate. Physical ARM64 requires separate device qualification.
+[project]
+name = "dev-environment-termux-lite"
+submodules = "none"
+required_submodules = ["upstream/scripts"]
+git_metadata = false
+
+[targets.termux]
+install = [["bash", "install-termux.sh", "-p", "lite", "-x"]]
+test = [
+    ["zsh", "-ic", "command -v c2c && command -v rwc && command -v gcb && command -v scb && command -v otc && command -v tmuxcp && command -v zip-for-llms && command -v tmux"],
+    ["tmux", "-f", ".local/share/dev-environment/termux-lite/config/tmux.conf", "-V"],
+    ["python3", "-c", "from pathlib import Path; p=Path.home()/'.zshrc'; s=p.read_text(encoding='utf-8'); assert 'termux-lite/config/zshrc' in s"],
+    ["sh", "-c", "mkdir -p \"$TMPDIR/devenv-smoke\" && printf 'ok\\n' > \"$TMPDIR/devenv-smoke/a.txt\" && zip-for-llms \"$TMPDIR/devenv-smoke\" -z -o \"$TMPDIR/devenv-smoke.zip\""],
+]
+timeout_seconds = 900

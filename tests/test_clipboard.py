@@ -76,3 +76,40 @@ def test_failed_clipboard_read_returns_error_and_preserves_file(tmp_path, monkey
     monkeypatch.setattr(clip, "read_clipboard", fail)
     assert clip.main(["rwc", str(path)]) != 0
     assert path.read_text(encoding="utf-8") == "original"
+
+
+def test_gcb_scb_tmuxcp_and_spaced_filenames(tmp_path, monkeypatch, capsys):
+    from io import StringIO
+
+    clipboard_state = {"text": ""}
+
+    def fake_read():
+        return clipboard_state["text"]
+
+    def fake_write(value):
+        clipboard_state["text"] = value
+
+    monkeypatch.setattr(clip, "read_clipboard", fake_read)
+    monkeypatch.setattr(clip, "write_clipboard", fake_write)
+
+    assert clip.main(["scb", "hello", "termux"]) == 0
+    assert clipboard_state["text"] == "hello termux"
+    assert clip.main(["gcb"]) == 0
+    assert capsys.readouterr().out == "hello termux"
+
+    monkeypatch.setattr(clip.sys, "stdin", StringIO("from stdin\n"))
+    assert clip.main(["scb"]) == 0
+    assert clipboard_state["text"] == "from stdin\n"
+
+    spaced = tmp_path / "my notes.txt"
+    spaced.write_text("spaced content\n", encoding="utf-8")
+    assert clip.main(["c2c", str(spaced)]) == 0
+    assert clipboard_state["text"] == "spaced content\n"
+
+    monkeypatch.setattr(
+        clip.subprocess,
+        "run",
+        lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 0, stdout="pane history\n", stderr=""),
+    )
+    assert clip.main(["tmuxcp"]) == 0
+    assert clipboard_state["text"] == "pane history\n"

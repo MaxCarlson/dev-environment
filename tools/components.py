@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import venv
@@ -57,28 +58,47 @@ def _venv_python(venv_dir):
     return venv_dir / "bin" / "python"
 
 
+def _is_termux():
+    return os.environ.get("PREFIX") == "/data/data/com.termux/files/usr"
+
+
+def _venv_has_system_site_packages(venv_dir):
+    cfg = venv_dir / "pyvenv.cfg"
+    if not cfg.is_file():
+        return False
+    return any(
+        line.strip().lower() == "include-system-site-packages = true"
+        for line in cfg.read_text(encoding="utf-8", errors="replace").splitlines()
+    )
+
+
 def install_shared_python_modules(root, home, *, wheelhouse=None, run=None):
     """Install shared Python packages into an isolated venv and run pip check."""
     if wheelhouse is not None:
         wheelhouse_path = Path(wheelhouse)
         if not wheelhouse_path.is_dir():
             raise ValueError(f"wheelhouse directory does not exist: {wheelhouse_path}")
+        if not any(wheelhouse_path.glob("*.whl")) and not any(wheelhouse_path.glob("*.tar.gz")):
+            raise ValueError(f"wheelhouse directory contains no distributions: {wheelhouse_path}")
     else:
         rc = ensure_submodule(root, "upstream/shared-python-modules", run=run)
         if rc:
             return rc
     venv_dir = Path(home) / ".local" / "share" / "dev-environment" / "venvs" / "shared-python-modules"
     vpy = _venv_python(venv_dir)
+    is_termux = _is_termux()
+    if vpy.is_file() and is_termux and not _venv_has_system_site_packages(venv_dir):
+        shutil.rmtree(venv_dir)
     if not vpy.is_file():
         venv_dir.parent.mkdir(parents=True, exist_ok=True)
-        if os.environ.get("PREFIX") == "/data/data/com.termux/files/usr":
+        if is_termux:
             venv.create(venv_dir, with_pip=True, system_site_packages=True)
         else:
             venv.create(venv_dir, with_pip=True)
     runner = run or subprocess.run
     if wheelhouse is not None:
-        # Exclusive wheelhouse mode: install qualified wheel distributions by name
-        # with --no-index so pip cannot fall back to PyPI or build pinned source dirs.
+        # Exclusive wheelhouse mode: install/upgrade qualified wheel distributions by name
+        # with --no-index so pip cannot fall back to PyPI or keep older PyPI versions.
         install_cmd = [
             str(vpy),
             "-m",
@@ -87,6 +107,7 @@ def install_shared_python_modules(root, home, *, wheelhouse=None, run=None):
             "--no-index",
             "--find-links",
             str(wheelhouse),
+            "--upgrade",
             *SHARED_PACKAGE_NAMES,
         ]
     else:
@@ -98,8 +119,10 @@ def install_shared_python_modules(root, home, *, wheelhouse=None, run=None):
     return runner([str(vpy), "-m", "pip", "check"], check=False).returncode
 
 
-def install_scripts(root, *, run=None, python_exe=None):
+def install_scripts(root, *, wheelhouse=None, run=None, python_exe=None):
     """Run scripts setup in repository-only mode so user config and agents stay untouched."""
+    if wheelhouse is not None:
+        raise ValueError("scripts upstream setup.py does not support --wheelhouse")
     rc = ensure_submodule(root, "upstream/scripts", run=run)
     if rc:
         return rc
@@ -204,7 +227,7 @@ def execute_selection(
         elif component == "scripts":
             if profile == "lite" and platform_name in {"termux", "wsl"}:
                 continue
-            rc = install_scripts(root, run=run, python_exe=python_exe)
+            rc = install_scripts(root, wheelhouse=wheelhouse, run=run, python_exe=python_exe)
             if rc:
                 return rc
         elif component == "llm-agent-toolkit":

@@ -1,0 +1,14 @@
+# Termux preview + source-level pytest candidate. Stages W11-powershell so Windows unit tests pass.
+[project]
+name = "dev-environment-termux-preview"
+submodules = "none"
+required_submodules = ["upstream/scripts", "upstream/W11-powershell"]
+git_metadata = false
+
+[targets.termux]
+install = []
+test = [
+    ["bash", "install-termux.sh", "-p", "lite"],
+    ["python3", "-m", "pytest", "-q", "tests"],
+]
+timeout_seconds = 600

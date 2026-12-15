@@ -125,3 +125,7 @@ def test_termux_installer_uses_xz_utils_package():
     packages = pkg_lines[0].split()
     assert "xz-utils" in packages
     assert "xz" not in packages
+
+
+def test_release_excludes_integration_lab():
+    assert all("integration-lab" not in source and "integration-lab" not in target for source, target in release.FILES.items())

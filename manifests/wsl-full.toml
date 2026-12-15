@@ -1,0 +1,19 @@
+# Guest-only WSL Full candidate.
+[project]
+name = "dev-environment-wsl-full"
+submodules = "none"
+required_submodules = [
+    "upstream/dotfiles",
+    "upstream/scripts",
+    "upstream/shared-python-modules",
+    "upstream/llm-agent-toolkit",
+]
+git_metadata = false
+
+[targets.wsl]
+install = [["bash", "install-wsl.sh", "-p", "full", "-x"]]
+test = [
+    ["zsh", "-ic", "command -v c2c && command -v rwc && command -v zip-for-llms && command -v tmux"],
+    ["sh", "-c", "$HOME/.local/share/dev-environment/venvs/shared-python-modules/bin/python -m pip check"],
+]
+timeout_seconds = 1200

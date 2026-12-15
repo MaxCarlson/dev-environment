@@ -34,3 +34,11 @@ def test_custom_requires_explicit_selection():
 def test_explicit_include_and_exclude_conflict():
     with pytest.raises(SelectionError, match="both"):
         select("wsl", "custom", include={"dotfiles"}, exclude={"dotfiles"})
+
+
+def test_integration_lab_is_excluded_from_normal_installers():
+    with pytest.raises(SelectionError, match="unknown"):
+        select("wsl", "custom", include={"integration-lab"})
+    for platform in ("termux", "wsl", "windows"):
+        for profile in ("lite", "full"):
+            assert "integration-lab" not in select(platform, profile)
