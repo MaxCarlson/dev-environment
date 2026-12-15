@@ -24,9 +24,16 @@ def execute_termux_lite():
         return 1
     try:
         try:
-            from .release import build
+            from .release import ROOT, build
         except ImportError:
-            from release import build
+            from release import ROOT, build
+        if not (ROOT / "upstream/scripts/pyscripts/zip_for_llms.py").is_file():
+            result = subprocess.run(
+                ["git", "-C", str(ROOT), "submodule", "update", "--init", "--", "upstream/scripts"],
+                check=False,
+            )
+            if result.returncode:
+                return result.returncode
         with tempfile.TemporaryDirectory(prefix="dev-environment-") as directory:
             archive = build(Path(directory) / "dist")
             with zipfile.ZipFile(archive) as bundle:
@@ -65,7 +72,7 @@ def main(argv=None):
     print(f"Preview: {args.platform} / {args.profile}")
     for name in sorted(selected):
         print(f"  {name}")
-    print("No changes made. Installation execution is not yet available.")
+    print("No changes made. Use --execute for supported profiles.")
     return 0
 
 
