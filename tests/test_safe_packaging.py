@@ -26,7 +26,7 @@ def test_packaging_excludes_common_secret_paths(tmp_path, monkeypatch):
         assert "nested/.env.local" not in names
 
 
-@pytest.mark.parametrize("option", ["-G", "--gemini", "--gem", "-I.env", "--include-file=.env", "--include-f", "-K*.key", "--keep-p", "-vG"])
+@pytest.mark.parametrize("option", ["-G", "--gemini", "--gem", "-I.env", "--include-file=.env", "--include-f", "-K*.key", "--keep-p", "-vG", "-F", "--flatten", "-N", "--name-by-path"])
 def test_unsafe_upstream_options_are_rejected(tmp_path, option, monkeypatch):
     import sys
     from types import SimpleNamespace
@@ -35,6 +35,23 @@ def test_unsafe_upstream_options_are_rejected(tmp_path, option, monkeypatch):
         raise AssertionError("unsafe option reached upstream")
     monkeypatch.setitem(sys.modules, "zip_for_llms", SimpleNamespace(main=must_not_run))
     assert safe_zip_for_llms.main([str(tmp_path), "--preview", option]) != 0
+
+
+def test_flatten_cannot_delete_existing_source_directory(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    def must_not_run(_args):
+        raise AssertionError("flatten reached unsafe upstream")
+    monkeypatch.setitem(sys.modules, "zip_for_llms", SimpleNamespace(main=must_not_run))
+    root = tmp_path / "project"
+    root.mkdir()
+    existing = root / "_flattened"
+    existing.mkdir()
+    sentinel = existing / "keep.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    assert safe_zip_for_llms.main([str(root), "-f", "-F", "-o", str(tmp_path / "out")]) != 0
+    assert sentinel.read_text(encoding="utf-8") == "keep"
 
 
 def test_symlinks_to_outside_are_rejected(tmp_path):

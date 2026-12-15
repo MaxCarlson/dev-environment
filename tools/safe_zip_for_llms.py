@@ -7,8 +7,8 @@ import sys
 SKIP_DIRS = {".git", ".hg", ".svn", ".venv", "venv", "env", "__pycache__", ".pytest_cache", ".mypy_cache", ".tox", "node_modules", "dist", "build", "target", "out", ".ssh", ".aws", ".gnupg"}
 EXCLUDE_FILES = {".env", ".netrc", ".pypirc", "credentials.json", "id_rsa", "id_ed25519", "id_ecdsa"}
 REMOVE_PATTERNS = {"*.pem", "*.key", "*.p12", "*.pfx", ".env.*", "*/.env.*"}
-ALLOWED_LONG = {"--help", "--output", "--file-mode", "--zip-mode", "--dry-run", "--preview", "--list-files", "--list-excluded", "--json", "--exclude-dir", "--exclude-ext", "--exclude-file", "--remove-pattern", "--max-size", "--preferences", "--flatten", "--name-by-path", "--verbose", "--preset", "--size-tree", "--auto-size-tree"}
-ALLOWED_SHORT = {"-h", "-o", "-O", "-f", "-z", "-d", "-l", "-E", "-j", "-x", "-e", "-X", "-R", "-m", "-p", "-F", "-N", "-v", "-P", "-T", "-A"}
+ALLOWED_LONG = {"--help", "--output", "--file-mode", "--zip-mode", "--dry-run", "--preview", "--list-files", "--list-excluded", "--json", "--exclude-dir", "--exclude-ext", "--exclude-file", "--remove-pattern", "--max-size", "--preferences", "--verbose", "--preset", "--size-tree", "--auto-size-tree"}
+ALLOWED_SHORT = {"-h", "-o", "-O", "-f", "-z", "-d", "-l", "-E", "-j", "-x", "-e", "-X", "-R", "-m", "-p", "-v", "-P", "-T", "-A"}
 
 
 def _check_tree(root):
@@ -60,7 +60,7 @@ def main(argv=None):
     if args and args[0] in {"-h", "--help"}:
         print("Usage: zip-for-llms SOURCE [upstream options]; use -o OUTPUT outside SOURCE.")
         print("Use -z for ZIP, -f for text, --preview to inspect, -x to exclude a directory, -X to exclude a filename, and -R to remove a pattern.")
-        print("Symlinks, overwrite, agent invocation and include/keep overrides are refused.")
+        print("Symlinks, overwrite, flattening, agent invocation and include/keep overrides are refused.")
         return 0
     try:
         if not args or args[0].startswith("-"):
