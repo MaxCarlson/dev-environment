@@ -65,6 +65,19 @@ def test_packaging_refuses_output_in_source(tmp_path):
     assert safe_zip_for_llms.main([str(root), "-o", str(root / "bundle.zip")]) != 0
 
 
+def test_consolidated_text_excludes_secret_contents(tmp_path, monkeypatch):
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "ok.py").write_text("safe text", encoding="utf-8")
+    (root / ".env").write_text("private sentinel", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "upstream/scripts/pyscripts"))
+    output = tmp_path / "bundle.txt"
+    assert safe_zip_for_llms.main([str(root), "-f", "-o", str(output)]) == 0
+    result = output.read_text(encoding="utf-8")
+    assert "safe text" in result
+    assert "private sentinel" not in result
+
+
 def test_packaging_refuses_to_overwrite_existing_output(tmp_path):
     root = tmp_path / "project"
     root.mkdir()
