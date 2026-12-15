@@ -29,7 +29,11 @@ def test_termux_and_full_manifests_declare_required_submodules_and_safe_paths():
 
     termux_lite = tomllib.loads((root / "manifests/termux-lite.toml").read_text(encoding="utf-8"))
     assert termux_lite["targets"]["termux"]["install"] == [["bash", "install-termux.sh", "-p", "lite", "-x"]]
-    assert all("/tmp" not in " ".join(cmd) for cmd in termux_lite["targets"]["termux"]["test"])
+    termux_tests = "\n".join(" ".join(cmd) for cmd in termux_lite["targets"]["termux"]["test"])
+    assert "/tmp" not in termux_tests
+    assert "show-options -g history-limit" in termux_tests
+    assert "otc " in termux_tests and "gcb" in termux_tests
+    assert "mktemp -d" in termux_tests and "zip-for-llms" in termux_tests
 
     wsl_full = tomllib.loads((root / "manifests/wsl-full.toml").read_text(encoding="utf-8"))
     assert "upstream/llm-agent-toolkit" in wsl_full["project"]["required_submodules"]

@@ -45,3 +45,29 @@ def test_migration_preview_is_read_only_and_preserves_dirty_or_multi_worktree_ch
     assert "matching_path_entries" in preview
     assert "Migration Preview" in migration.format_migration_preview(preview)
     assert zshrc.read_text(encoding="utf-8") == "# user zsh\n"
+
+
+def test_migration_preview_flags_failed_git_inspection_as_blocked(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    legacy = tmp_path / "legacy"
+    (legacy / "dotfiles" / ".git").mkdir(parents=True)
+
+    def failed_git(cmd, capture_output=True, text=True, check=False):
+        return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="fatal: dubious ownership")
+
+    preview = migration.build_migration_preview(
+        ROOT,
+        home,
+        legacy_base=legacy,
+        profile_path=home / "Documents/PowerShell/Microsoft.PowerShell_profile.ps1",
+        run=failed_git,
+    )
+    by_name = {c["name"]: c for c in preview["checkouts"]}
+    assert by_name["dotfiles"]["action"] == "blocked-unknown-git-state"
+    assert by_name["dotfiles"]["dirty_count"] is None
+    assert by_name["dotfiles"]["ahead_count"] is None
+    assert by_name["dotfiles"]["worktree_count"] is None
+    formatted = migration.format_migration_preview(preview)
+    assert "blocked-unknown-git-state" in formatted
+    assert "dirty=unknown ahead=unknown worktrees=unknown" in formatted

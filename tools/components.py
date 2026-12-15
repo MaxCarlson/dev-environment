@@ -72,51 +72,116 @@ def _venv_has_system_site_packages(venv_dir):
     )
 
 
+def _normalize_dist_name(name):
+    return name.strip().lower().replace("_", "-").replace(".", "-")
+
+
+def _resolve_wheelhouse_versions(wheelhouse_path):
+    """Return exact {dist_name: version} for required shared packages in wheelhouse."""
+    found = {}
+    for wheel in sorted(wheelhouse_path.glob("*.whl")):
+        parts = wheel.name[:-4].split("-")
+        if len(parts) < 5:
+            continue
+        dist_key = _normalize_dist_name(parts[0])
+        version = parts[1]
+        if dist_key in SHARED_PACKAGE_NAMES:
+            if dist_key in found and found[dist_key] != version:
+                raise ValueError(f"multiple versions for {dist_key} in wheelhouse: {wheelhouse_path}")
+            found[dist_key] = version
+    missing = [name for name in SHARED_PACKAGE_NAMES if name not in found]
+    if missing:
+        raise ValueError(f"wheelhouse missing required distributions ({', '.join(missing)}): {wheelhouse_path}")
+    return found
+
+
+def _create_managed_venv(venv_dir, *, system_site_packages=False):
+    venv_dir.parent.mkdir(parents=True, exist_ok=True)
+    if system_site_packages:
+        venv.create(venv_dir, with_pip=True, system_site_packages=True)
+    else:
+        venv.create(venv_dir, with_pip=True)
+    (venv_dir / ".dev-environment-managed").write_text("dev-environment shared-python-modules\n", encoding="utf-8")
+
+
 def install_shared_python_modules(root, home, *, wheelhouse=None, run=None):
     """Install shared Python packages into an isolated venv and run pip check."""
+    expected_versions = None
     if wheelhouse is not None:
         wheelhouse_path = Path(wheelhouse)
         if not wheelhouse_path.is_dir():
             raise ValueError(f"wheelhouse directory does not exist: {wheelhouse_path}")
-        if not any(wheelhouse_path.glob("*.whl")) and not any(wheelhouse_path.glob("*.tar.gz")):
-            raise ValueError(f"wheelhouse directory contains no distributions: {wheelhouse_path}")
+        expected_versions = _resolve_wheelhouse_versions(wheelhouse_path)
     else:
         rc = ensure_submodule(root, "upstream/shared-python-modules", run=run)
         if rc:
             return rc
+
     venv_dir = Path(home) / ".local" / "share" / "dev-environment" / "venvs" / "shared-python-modules"
+    if venv_dir.is_symlink():
+        raise ValueError(f"refusing symlinked venv: {venv_dir}")
     vpy = _venv_python(venv_dir)
     is_termux = _is_termux()
+    backup_dir = None
     if vpy.is_file() and is_termux and not _venv_has_system_site_packages(venv_dir):
-        shutil.rmtree(venv_dir)
-    if not vpy.is_file():
-        venv_dir.parent.mkdir(parents=True, exist_ok=True)
-        if is_termux:
-            venv.create(venv_dir, with_pip=True, system_site_packages=True)
-        else:
-            venv.create(venv_dir, with_pip=True)
+        if not (venv_dir / ".dev-environment-managed").is_file():
+            raise ValueError(f"refusing to replace unmanaged venv lacking system-site-packages: {venv_dir}")
+        backup_dir = venv_dir.with_name(f"{venv_dir.name}.bak-{os.getpid()}")
+        if backup_dir.exists():
+            raise ValueError(f"backup venv already exists: {backup_dir}")
+        venv_dir.rename(backup_dir)
+
     runner = run or subprocess.run
-    if wheelhouse is not None:
-        # Exclusive wheelhouse mode: install/upgrade qualified wheel distributions by name
-        # with --no-index so pip cannot fall back to PyPI or keep older PyPI versions.
-        install_cmd = [
-            str(vpy),
-            "-m",
-            "pip",
-            "install",
-            "--no-index",
-            "--find-links",
-            str(wheelhouse),
-            "--upgrade",
-            *SHARED_PACKAGE_NAMES,
-        ]
-    else:
-        repo = Path(root) / "upstream" / "shared-python-modules"
-        install_cmd = [str(vpy), "-m", "pip", "install", *(str(repo / pkg) for pkg in SHARED_PACKAGES)]
-    result = runner(install_cmd, check=False)
-    if result.returncode:
-        return result.returncode
-    return runner([str(vpy), "-m", "pip", "check"], check=False).returncode
+    try:
+        if not vpy.is_file():
+            _create_managed_venv(venv_dir, system_site_packages=is_termux)
+        if wheelhouse is not None:
+            pins = [f"{name}=={expected_versions[name]}" for name in SHARED_PACKAGE_NAMES]
+            install_cmd = [
+                str(vpy),
+                "-m",
+                "pip",
+                "install",
+                "--no-index",
+                "--find-links",
+                str(wheelhouse),
+                "--force-reinstall",
+                *pins,
+            ]
+        else:
+            repo = Path(root) / "upstream" / "shared-python-modules"
+            install_cmd = [str(vpy), "-m", "pip", "install", *(str(repo / pkg) for pkg in SHARED_PACKAGES)]
+        result = runner(install_cmd, check=False)
+        if result.returncode:
+            raise RuntimeError(result.returncode)
+        check_result = runner([str(vpy), "-m", "pip", "check"], check=False)
+        if check_result.returncode:
+            raise RuntimeError(check_result.returncode)
+        if expected_versions is not None:
+            verify_code = (
+                "import importlib.metadata as m; "
+                f"expected = {expected_versions!r}; "
+                "bad = [f'{k}={m.version(k)}!={v}' for k, v in expected.items() if m.version(k) != v]; "
+                "raise SystemExit('; '.join(bad)) if bad else None"
+            )
+            verify_result = runner([str(vpy), "-c", verify_code], check=False)
+            if verify_result.returncode:
+                raise RuntimeError(verify_result.returncode)
+    except RuntimeError as error:
+        if backup_dir is not None and backup_dir.exists():
+            if venv_dir.exists():
+                shutil.rmtree(venv_dir)
+            backup_dir.rename(venv_dir)
+        return int(error.args[0])
+    except Exception:
+        if backup_dir is not None and backup_dir.exists():
+            if venv_dir.exists():
+                shutil.rmtree(venv_dir)
+            backup_dir.rename(venv_dir)
+        raise
+    if backup_dir is not None and backup_dir.exists():
+        shutil.rmtree(backup_dir)
+    return 0
 
 
 def install_scripts(root, *, wheelhouse=None, run=None, python_exe=None):
@@ -194,6 +259,15 @@ def execute_selection(
     """Execute selected compatible components in dependency order."""
     root, home = Path(root), Path(home)
     _check_platform_environment(platform_name, root, home)
+    if "llm-agent-toolkit" in selected and platform_name == "termux":
+        raise ValueError("llm-agent-toolkit is not supported on termux")
+    if wheelhouse is not None:
+        wheelhouse_path = Path(wheelhouse)
+        if not wheelhouse_path.is_dir():
+            raise ValueError(f"wheelhouse directory does not exist: {wheelhouse_path}")
+        _resolve_wheelhouse_versions(wheelhouse_path)
+        if "scripts" in selected and not (profile == "lite" and platform_name in {"termux", "wsl"}):
+            raise ValueError("scripts upstream setup.py does not support --wheelhouse")
     shell_adapter_done = False
 
     for component in COMPONENT_ORDER:

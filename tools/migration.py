@@ -69,11 +69,23 @@ def inspect_checkout(name, legacy_path, target_path, run=None):
 
     record["branch"] = branch.strip() if branch else None
     record["head"] = head.strip() if head else None
-    record["dirty_count"] = len([line for line in (status or "").splitlines() if line.strip()])
-    record["ahead_count"] = int(ahead.strip()) if ahead and ahead.strip().isdigit() else 0
-    record["worktree_count"] = len([line for line in (worktrees or "").splitlines() if line.startswith("worktree ")])
+    record["dirty_count"] = len([line for line in status.splitlines() if line.strip()]) if status is not None else None
+    record["ahead_count"] = int(ahead.strip()) if ahead is not None and ahead.strip().isdigit() else None
+    record["worktree_count"] = (
+        len([line for line in worktrees.splitlines() if line.startswith("worktree ")])
+        if worktrees is not None
+        else None
+    )
 
-    if record["dirty_count"] > 0 or record["ahead_count"] > 0 or record["worktree_count"] > 1:
+    if (
+        record["branch"] is None
+        or record["head"] is None
+        or record["dirty_count"] is None
+        or record["ahead_count"] is None
+        or record["worktree_count"] is None
+    ):
+        record["action"] = "blocked-unknown-git-state"
+    elif record["dirty_count"] > 0 or record["ahead_count"] > 0 or record["worktree_count"] > 1:
         record["action"] = "preserve-active-dev"
     elif record["has_venv"]:
         record["action"] = "stage-and-recreate-venv"
@@ -142,9 +154,12 @@ def format_migration_preview(preview):
         "  Checkouts:",
     ]
     for item in preview["checkouts"]:
+        dirty = "unknown" if item["dirty_count"] is None else item["dirty_count"]
+        ahead = "unknown" if item["ahead_count"] is None else item["ahead_count"]
+        worktrees = "unknown" if item["worktree_count"] is None else item["worktree_count"]
         lines.append(
-            f"    - {item['name']}: action={item['action']} dirty={item['dirty_count']} "
-            f"worktrees={item['worktree_count']} venv={item['has_venv']}"
+            f"    - {item['name']}: action={item['action']} dirty={dirty} "
+            f"ahead={ahead} worktrees={worktrees} venv={item['has_venv']}"
         )
     lines.append("  Profiles:")
     for prof in preview["profiles"]:

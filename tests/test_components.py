@@ -39,12 +39,21 @@ def test_windows_full_executes_bounded_components_without_personal_setup(tmp_pat
     assert any(cmd[-4:] == ["--profile", "core", "--no-path", "--execute"] for cmd in run_cmds)
 
 
+def _write_mock_wheelhouse(path):
+    path.mkdir(parents=True, exist_ok=True)
+    for filename in (
+        "mxc_platform_utils-0.9.1-py3-none-any.whl",
+        "mxc_script_logging-0.1.2-py3-none-any.whl",
+        "mxc_repo_bootstrap-0.1.0-py3-none-any.whl",
+    ):
+        (path / filename).write_bytes(b"")
+
+
 def test_custom_shared_python_modules_supports_explicit_wheelhouse(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     wheelhouse = tmp_path / "wheels"
-    wheelhouse.mkdir()
-    (wheelhouse / "mxc_platform_utils-0.9.1-py3-none-any.whl").write_bytes(b"")
+    _write_mock_wheelhouse(wheelhouse)
     calls = []
 
     monkeypatch.setattr(components.sys, "platform", "win32")
@@ -66,10 +75,12 @@ def test_custom_shared_python_modules_supports_explicit_wheelhouse(tmp_path, mon
     assert rc == 0
     assert "--no-index" in calls[0]
     assert "--find-links" in calls[0]
-    assert str(wheelhouse) in calls[0]
-    assert all(name in calls[0] for name in components.SHARED_PACKAGE_NAMES)
+    assert "--force-reinstall" in calls[0]
+    assert "mxc-platform-utils==0.9.1" in calls[0]
+    assert "mxc-script-logging==0.1.2" in calls[0]
     assert not any("packages" in arg for arg in calls[0])
     assert calls[1][-2:] == ["pip", "check"]
+    assert "importlib.metadata" in calls[2][-1]
     assert any("--find-links" in cmd and str(wheelhouse) in cmd and "--execute" in cmd for cmd in calls)
 
 
@@ -101,8 +112,7 @@ def test_termux_shared_python_modules_enables_system_site_packages(tmp_path, mon
     home = tmp_path / "home"
     home.mkdir()
     wheelhouse = tmp_path / "wheels"
-    wheelhouse.mkdir()
-    (wheelhouse / "mxc_platform_utils-0.9.1-py3-none-any.whl").write_bytes(b"")
+    _write_mock_wheelhouse(wheelhouse)
     venv_calls = []
 
     monkeypatch.setenv("PREFIX", "/data/data/com.termux/files/usr")
@@ -114,7 +124,6 @@ def test_termux_shared_python_modules_enables_system_site_packages(tmp_path, mon
         (path / "bin" / "python").write_text("", encoding="utf-8")
 
     monkeypatch.setattr(components.venv, "create", fake_create)
-    (wheelhouse / "mxc_platform_utils-0.9.1-py3-none-any.whl").write_bytes(b"")
     rc = components.execute_selection(
         "termux",
         "custom",
@@ -129,67 +138,77 @@ def test_termux_shared_python_modules_enables_system_site_packages(tmp_path, mon
     assert venv_calls[0][1:] == (True, True)
 
 
-def test_wheelhouse_upgrades_existing_venv_and_rejects_empty_or_scripts(tmp_path, monkeypatch):
+def test_wheelhouse_preflight_blocks_incompatible_selection_before_mutation(tmp_path, monkeypatch):
     import pytest
 
     home = tmp_path / "home"
     home.mkdir()
-    empty_wh = tmp_path / "empty-wheels"
-    empty_wh.mkdir()
+    wheelhouse = tmp_path / "wheels"
+    _write_mock_wheelhouse(wheelhouse)
     monkeypatch.setattr(components.sys, "platform", "win32")
 
-    with pytest.raises(ValueError, match="contains no distributions"):
-        components.execute_selection("windows", "custom", {"shared-python-modules"}, ROOT, home, wheelhouse=empty_wh)
-
-    wheelhouse = tmp_path / "wheels"
-    wheelhouse.mkdir()
-    (wheelhouse / "mxc_platform_utils-0.9.1-py3-none-any.whl").write_bytes(b"")
-    (wheelhouse / "mxc_platform_utils-0.9.1-py3-none-any.whl").write_bytes(b"")
     with pytest.raises(ValueError, match="does not support --wheelhouse"):
-        components.execute_selection("windows", "custom", {"scripts"}, ROOT, home, wheelhouse=wheelhouse)
+        components.execute_selection(
+            "windows",
+            "custom",
+            {"shared-python-modules", "scripts"},
+            ROOT,
+            home,
+            wheelhouse=wheelhouse,
+        )
+    assert not (home / ".local" / "share" / "dev-environment" / "venvs").exists()
 
-    venv_py = home / ".local" / "share" / "dev-environment" / "venvs" / "shared-python-modules" / "Scripts" / "python.exe"
-    venv_py.parent.mkdir(parents=True)
-    venv_py.write_text("", encoding="utf-8")
-    calls = []
-    rc = components.execute_selection(
-        "windows",
-        "custom",
-        {"shared-python-modules"},
-        ROOT,
-        home,
-        wheelhouse=wheelhouse,
-        run=lambda cmd, check=False: calls.append(list(cmd)) or subprocess.CompletedProcess(cmd, 0),
-    )
-    assert rc == 0
-    assert "--upgrade" in calls[0]
-    assert "--no-index" in calls[0]
+    (wheelhouse / "mxc_script_logging-0.1.2-py3-none-any.whl").unlink()
+    with pytest.raises(ValueError, match="missing required distributions"):
+        components.execute_selection("windows", "custom", {"shared-python-modules"}, ROOT, home, wheelhouse=wheelhouse)
 
 
-def test_termux_reconciles_existing_venv_missing_system_site_packages(tmp_path, monkeypatch):
+def test_termux_recoverable_and_ownership_aware_venv_reconciliation(tmp_path, monkeypatch):
+    import pytest
+
     home = tmp_path / "home"
     home.mkdir()
     wheelhouse = tmp_path / "wheels"
-    wheelhouse.mkdir()
-    (wheelhouse / "mxc_platform_utils-0.9.1-py3-none-any.whl").write_bytes(b"")
-    (wheelhouse / "mxc_platform_utils-0.9.1-py3-none-any.whl").write_bytes(b"")
+    _write_mock_wheelhouse(wheelhouse)
 
     venv_dir = home / ".local" / "share" / "dev-environment" / "venvs" / "shared-python-modules"
     (venv_dir / "bin").mkdir(parents=True)
     (venv_dir / "bin" / "python").write_text("", encoding="utf-8")
     (venv_dir / "pyvenv.cfg").write_text("include-system-site-packages = false\n", encoding="utf-8")
+    sentinel = venv_dir / "keep-marker.txt"
+    sentinel.write_text("old", encoding="utf-8")
 
     monkeypatch.setenv("PREFIX", "/data/data/com.termux/files/usr")
     monkeypatch.setattr(components.sys, "platform", "linux")
-    recreated = []
+
+    with pytest.raises(ValueError, match="unmanaged venv"):
+        components.execute_selection("termux", "custom", {"shared-python-modules"}, ROOT, home, wheelhouse=wheelhouse)
+    assert sentinel.read_text(encoding="utf-8") == "old"
+
+    (venv_dir / ".dev-environment-managed").write_text("dev-environment shared-python-modules\n", encoding="utf-8")
 
     def fake_create(path, with_pip=True, system_site_packages=False):
-        recreated.append((path, system_site_packages))
         (path / "bin").mkdir(parents=True, exist_ok=True)
         (path / "bin" / "python").write_text("", encoding="utf-8")
+        (path / "pyvenv.cfg").write_text(
+            f"include-system-site-packages = {'true' if system_site_packages else 'false'}\n",
+            encoding="utf-8",
+        )
 
     monkeypatch.setattr(components.venv, "create", fake_create)
-    rc = components.execute_selection(
+    rc_fail = components.execute_selection(
+        "termux",
+        "custom",
+        {"shared-python-modules"},
+        ROOT,
+        home,
+        wheelhouse=wheelhouse,
+        run=lambda cmd, check=False: subprocess.CompletedProcess(cmd, 1),
+    )
+    assert rc_fail == 1
+    assert sentinel.read_text(encoding="utf-8") == "old"
+
+    rc_ok = components.execute_selection(
         "termux",
         "custom",
         {"shared-python-modules"},
@@ -198,5 +217,7 @@ def test_termux_reconciles_existing_venv_missing_system_site_packages(tmp_path, 
         wheelhouse=wheelhouse,
         run=lambda cmd, check=False: subprocess.CompletedProcess(cmd, 0),
     )
-    assert rc == 0
-    assert recreated == [(venv_dir, True)]
+    assert rc_ok == 0
+    assert not sentinel.exists()
+    assert (venv_dir / ".dev-environment-managed").is_file()
+    assert not list(venv_dir.parent.glob("*.bak-*"))

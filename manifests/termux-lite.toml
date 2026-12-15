@@ -9,8 +9,9 @@ git_metadata = false
 install = [["bash", "install-termux.sh", "-p", "lite", "-x"]]
 test = [
     ["zsh", "-ic", "command -v c2c && command -v rwc && command -v gcb && command -v scb && command -v otc && command -v tmuxcp && command -v zip-for-llms && command -v tmux"],
-    ["tmux", "-f", ".local/share/dev-environment/termux-lite/config/tmux.conf", "-V"],
+    ["zsh", "-ic", "sock=\"devenv-smoke-$$\"; tmux -L \"$sock\" -f \"$HOME/.local/share/dev-environment/termux-lite/config/tmux.conf\" new-session -d -s smoke && tmux -L \"$sock\" show-options -g history-limit | grep -Fq '30000' && tmux -L \"$sock\" kill-session -t smoke"],
     ["python3", "-c", "from pathlib import Path; p=Path.home()/'.zshrc'; s=p.read_text(encoding='utf-8'); assert 'termux-lite/config/zshrc' in s"],
-    ["sh", "-c", "mkdir -p \"$TMPDIR/devenv-smoke\" && printf 'ok\\n' > \"$TMPDIR/devenv-smoke/a.txt\" && zip-for-llms \"$TMPDIR/devenv-smoke\" -z -o \"$TMPDIR/devenv-smoke.zip\""],
+    ["zsh", "-ic", "otc sh -c 'echo otc-out; echo otc-err >&2; exit 7'; rc=$?; test \"$rc\" -eq 7 && out=$(gcb) && printf '%s' \"$out\" | grep -Fq 'otc-out' && printf '%s' \"$out\" | grep -Fq 'otc-err'"],
+    ["zsh", "-ic", "work=$(mktemp -d \"$TMPDIR/devenv-smoke.XXXXXX\") && trap 'rm -rf \"$work\"' EXIT && printf 'ok\\n' > \"$work/a.txt\" && zip-for-llms \"$work\" -z -o \"$work/bundle.zip\" && python3 -m zipfile -l \"$work/bundle.zip\" | grep -Fq 'a.txt'"],
 ]
 timeout_seconds = 900
