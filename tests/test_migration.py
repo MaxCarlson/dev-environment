@@ -23,6 +23,8 @@ def test_migration_preview_is_read_only_and_preserves_dirty_or_multi_worktree_ch
             return subprocess.CompletedProcess(cmd, 0, stdout="worktree a\nworktree b\n", stderr="")
         if "rev-list" in cmd:
             return subprocess.CompletedProcess(cmd, 0, stdout="2\n", stderr="")
+        if "remote" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout="origin\tgit@github.com:MaxCarlson/scripts.git (fetch)\n", stderr="")
         if "--abbrev-ref" in cmd:
             return subprocess.CompletedProcess(cmd, 0, stdout="main\n", stderr="")
         return subprocess.CompletedProcess(cmd, 0, stdout="deadbeef\n", stderr="")
@@ -41,10 +43,36 @@ def test_migration_preview_is_read_only_and_preserves_dirty_or_multi_worktree_ch
     assert by_name["scripts"]["ahead_count"] == 2
     assert by_name["scripts"]["worktree_count"] == 2
     assert by_name["scripts"]["has_venv"] is True
+    assert by_name["scripts"]["remotes"] == ["origin=git@github.com:MaxCarlson/scripts.git"]
     assert by_name["dotfiles"]["action"] == "absent"
     assert "matching_path_entries" in preview
+    assert set(preview["acceptance_commands"]) == {"termux", "wsl", "windows"}
+    assert preview["rollback_plan"]["dry_run"] is True
     assert "Migration Preview" in migration.format_migration_preview(preview)
     assert zshrc.read_text(encoding="utf-8") == "# user zsh\n"
+
+
+def test_plan_rollback_enumerates_only_managed_staged_artifacts(tmp_path):
+    home = tmp_path / "home"
+    staged = home / ".local" / "share" / "dev-environment" / "wsl-lite"
+    staged.mkdir(parents=True)
+    bin_dir = home / ".local" / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "gcb").write_text("#!/usr/bin/env sh\n# dev-environment wsl-lite wrapper\n", encoding="utf-8")
+    (bin_dir / "custom").write_text("#!/usr/bin/env sh\n", encoding="utf-8")
+    zshrc = home / ".zshrc"
+    zshrc.write_text("# user\n# dev-environment begin\nsource x\n# dev-environment end\n", encoding="utf-8")
+
+    plan = migration.plan_rollback(
+        home,
+        profile_path=home / "Documents/PowerShell/Microsoft.PowerShell_profile.ps1",
+        path_entries=[str(bin_dir), "C:/legacy/scripts/bin", "C:/Windows/System32"],
+    )
+    assert plan["dry_run"] is True
+    assert plan["staged_dirs"] == [str(staged)]
+    assert plan["managed_wrappers"] == [str(bin_dir / "gcb")]
+    assert plan["managed_profiles"] == [str(zshrc)]
+    assert plan["matching_path_entries"] == ["C:/legacy/scripts/bin"]
 
 
 def test_migration_preview_flags_failed_git_inspection_as_blocked(tmp_path):

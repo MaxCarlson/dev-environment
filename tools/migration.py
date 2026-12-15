@@ -47,6 +47,7 @@ def inspect_checkout(name, legacy_path, target_path, run=None):
         "is_symlink": legacy_path.is_symlink(),
         "has_venv": (legacy_path / ".venv").exists(),
         "has_nested_submodules": (legacy_path / ".gitmodules").is_file(),
+        "remotes": [],
         "dirty_count": 0,
         "ahead_count": 0,
         "worktree_count": 0,
@@ -66,9 +67,21 @@ def inspect_checkout(name, legacy_path, target_path, run=None):
     status = _git_output(legacy_path, ["status", "--porcelain"], run=run)
     worktrees = _git_output(legacy_path, ["worktree", "list", "--porcelain"], run=run)
     ahead = _git_output(legacy_path, ["rev-list", "--count", "@{u}..HEAD"], run=run)
+    remotes = _git_output(legacy_path, ["remote", "-v"], run=run)
 
     record["branch"] = branch.strip() if branch else None
     record["head"] = head.strip() if head else None
+    if remotes is None:
+        record["remotes"] = None
+    else:
+        seen_remotes = []
+        for line in remotes.splitlines():
+            parts = line.split()
+            if len(parts) >= 2:
+                entry = f"{parts[0]}={parts[1]}"
+                if entry not in seen_remotes:
+                    seen_remotes.append(entry)
+        record["remotes"] = seen_remotes
     record["dirty_count"] = len([line for line in status.splitlines() if line.strip()]) if status is not None else None
     record["ahead_count"] = int(ahead.strip()) if ahead is not None and ahead.strip().isdigit() else None
     record["worktree_count"] = (
@@ -80,6 +93,7 @@ def inspect_checkout(name, legacy_path, target_path, run=None):
     if (
         record["branch"] is None
         or record["head"] is None
+        or record["remotes"] is None
         or record["dirty_count"] is None
         or record["ahead_count"] is None
         or record["worktree_count"] is None
@@ -113,6 +127,64 @@ def inspect_profile_state(profile_path):
     return info
 
 
+PLATFORM_ACCEPTANCE_COMMANDS = {
+    "termux": [
+        "bash install-termux.sh -p lite",
+        "zsh -ic 'for cmd in c2c rwc gcb scb otc tmuxcp zip-for-llms tmux fzf zoxide fd rg eza bat tree; do whence -w \"$cmd\"; done'",
+    ],
+    "wsl": [
+        "bash install-wsl.sh -p lite",
+        "zsh -ic 'for cmd in c2c rwc gcb scb otc tmuxcp zip-for-llms tmux; do whence -w \"$cmd\"; done'",
+        "$HOME/.local/share/dev-environment/venvs/shared-python-modules/bin/python -m pip check",
+    ],
+    "windows": [
+        "pwsh -NoProfile -File Install-Windows.ps1 -Profile Lite",
+        "pwsh -NoProfile -Command 'Get-Command c2c,rwc,gcb,scb,otc,zip-for-llms | Select-Object Name,Source'",
+    ],
+}
+_WRAPPER_NAMES = ("c2c", "rwc", "gcb", "scb", "otc", "tmuxcp", "zip-for-llms")
+
+
+def plan_rollback(home, *, profile_path=None, path_entries=None):
+    """Build a non-destructive rollback plan for staged dev-environment artifacts."""
+    home = Path(home)
+    share_dir = home / ".local" / "share" / "dev-environment"
+    staged_dirs = (
+        [str(p) for p in sorted(share_dir.iterdir()) if p.is_dir() and not p.is_symlink()]
+        if share_dir.is_dir() and not share_dir.is_symlink()
+        else []
+    )
+    bin_dir = home / ".local" / "bin"
+    managed_wrappers = []
+    if bin_dir.is_dir() and not bin_dir.is_symlink():
+        candidates = [name for base in _WRAPPER_NAMES for name in (base, f"{base}.cmd")]
+        for name in candidates:
+            wrapper = bin_dir / name
+            if wrapper.is_file() and not wrapper.is_symlink():
+                text = wrapper.read_text(encoding="utf-8", errors="replace")
+                if "# dev-environment " in text:
+                    managed_wrappers.append(str(wrapper))
+    ps_profile = Path(profile_path) if profile_path is not None else default_profile_path(home)
+    profiles = [inspect_profile_state(home / ".zshrc"), inspect_profile_state(ps_profile)]
+    entries = path_entries if path_entries is not None else os.environ.get("PATH", "").split(os.pathsep)
+    tokens = (*REPOS, "dev-environment")
+    matching_path_entries = [
+        entry for entry in entries if entry and any(token.lower() in entry.lower() for token in tokens)
+    ]
+    return {
+        "dry_run": True,
+        "staged_dirs": staged_dirs,
+        "managed_wrappers": managed_wrappers,
+        "managed_profiles": [p["path"] for p in profiles if p["has_managed_block"]],
+        "matching_path_entries": matching_path_entries,
+        "steps": [
+            "Keep all existing legacy checkouts and .venv directories untouched during side-by-side staging.",
+            "If cutover validation fails, run tools.profile.remove_profile(path) on each managed profile and remove only staged dev-environment directories/managed wrappers.",
+            "Restore original PATH/env entries and do not archive or delete legacy checkouts without separate explicit approval after validated cutover.",
+        ],
+    }
+
+
 def build_migration_preview(root, home, *, legacy_base=None, profile_path=None, run=None):
     """Build a non-destructive migration preview and rollback plan."""
     root, home = Path(root), Path(home)
@@ -124,24 +196,17 @@ def build_migration_preview(root, home, *, legacy_base=None, profile_path=None, 
     profiles = [inspect_profile_state(home / ".zshrc")]
     ps_profile = Path(profile_path) if profile_path is not None else default_profile_path(home)
     profiles.append(inspect_profile_state(ps_profile))
-    tokens = (*REPOS, "dev-environment")
-    matching_path_entries = [
-        entry
-        for entry in os.environ.get("PATH", "").split(os.pathsep)
-        if entry and any(token.lower() in entry.lower() for token in tokens)
-    ]
+    rollback_plan = plan_rollback(home, profile_path=ps_profile)
     return {
         "dry_run": True,
         "root": str(root),
         "legacy_base": str(base),
         "checkouts": checkouts,
         "profiles": profiles,
-        "matching_path_entries": matching_path_entries,
-        "rollback_steps": [
-            "Keep all existing legacy checkouts and .venv directories untouched during side-by-side staging.",
-            "If cutover validation fails, run tools.profile.remove_profile() on the target profile and restore original PATH/env entries.",
-            "Do not archive or delete legacy checkouts without separate explicit approval after validated cutover.",
-        ],
+        "matching_path_entries": rollback_plan["matching_path_entries"],
+        "rollback_plan": rollback_plan,
+        "rollback_steps": rollback_plan["steps"],
+        "acceptance_commands": PLATFORM_ACCEPTANCE_COMMANDS,
     }
 
 

@@ -18,3 +18,7 @@
 	path = upstream/shared-python-modules
 	url = git@github.com:MaxCarlson/shared-python-modules.git
 	branch = main
+[submodule "tools/integration-lab"]
+	path = tools/integration-lab
+	url = git@github.com:MaxCarlson/integration-lab.git
+	branch = feat/initial-integration-lab-20261215-0115
