@@ -82,6 +82,21 @@ def test_packaging_refuses_output_in_source(tmp_path):
     assert safe_zip_for_llms.main([str(root), "-o", str(root / "bundle.zip")]) != 0
 
 
+def test_packaging_rejects_reserved_structure_filename(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    def must_not_run(_args):
+        raise AssertionError("reserved name reached upstream")
+    monkeypatch.setitem(sys.modules, "zip_for_llms", SimpleNamespace(main=must_not_run))
+    root = tmp_path / "project"
+    root.mkdir()
+    existing = root / "folder_structure.txt"
+    existing.write_text("preserve", encoding="utf-8")
+    assert safe_zip_for_llms.main([str(root), "--preview"]) != 0
+    assert existing.read_text(encoding="utf-8") == "preserve"
+
+
 def test_consolidated_text_excludes_secret_contents(tmp_path, monkeypatch):
     root = tmp_path / "project"
     root.mkdir()

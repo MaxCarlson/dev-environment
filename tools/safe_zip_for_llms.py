@@ -18,6 +18,8 @@ def _check_tree(root):
         raise error
     for current, dirs, files in os.walk(root, topdown=True, followlinks=False, onerror=onerror):
         dirs[:] = [name for name in dirs if name not in SKIP_DIRS]
+        if Path(current) == root and any(name.casefold() == "folder_structure.txt" for name in files):
+            raise ValueError("source contains reserved folder_structure.txt")
         for name in dirs + files:
             path = Path(current) / name
             if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
