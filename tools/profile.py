@@ -27,13 +27,12 @@ def _read_checked_profile(path):
         if os.name != "nt":
             if not hasattr(os, "geteuid") or stat.st_uid != os.geteuid():
                 raise ProfileError("profile must be owned by the current user")
-            if not hasattr(os, "listxattr"):
-                raise ProfileError("cannot verify profile extended attributes")
-            try:
-                if os.listxattr(path, follow_symlinks=False):
-                    raise ProfileError("profile has extended attributes; refusing replacement")
-            except OSError as error:
-                raise ProfileError("cannot verify profile extended attributes") from error
+            if hasattr(os, "listxattr"):
+                try:
+                    if os.listxattr(path, follow_symlinks=False):
+                        raise ProfileError("profile has extended attributes; refusing replacement")
+                except OSError as error:
+                    raise ProfileError("cannot verify profile extended attributes") from error
         existing = path.read_bytes()
         old_mode = stat.st_mode
     try:
@@ -94,6 +93,23 @@ def remove_profile(path):
     return True
 
 
+def _create_exclusive_profile(path, temp_name, content):
+    """Create a new profile exclusively without overwriting concurrent files."""
+    if hasattr(os, "link"):
+        try:
+            os.link(temp_name, path)
+            return
+        except FileExistsError as error:
+            raise ProfileError("profile appeared during installation") from error
+        except PermissionError:
+            pass
+    try:
+        with open(path, "xb") as stream:
+            stream.write(content)
+    except FileExistsError as error:
+        raise ProfileError("profile appeared during installation") from error
+
+
 def _write_profile_bytes(path, existing, content, old_mode, recheck):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_name = None
@@ -107,10 +123,7 @@ def _write_profile_bytes(path, existing, content, old_mode, recheck):
             if current != existing or current_mode != old_mode:
                 raise ProfileError("profile changed during installation")
         if old_mode is None:
-            try:
-                os.link(temp_name, path)
-            except FileExistsError as error:
-                raise ProfileError("profile appeared during installation") from error
+            _create_exclusive_profile(path, temp_name, content)
             os.unlink(temp_name)
         elif sys.platform == "win32":
             # Preserve the DACL and other attributes without ignoring merge errors.

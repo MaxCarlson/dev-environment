@@ -19,7 +19,7 @@ for name in c2c rwc gcb scb otc tmuxcp zip-for-llms; do
         echo "Refusing to overwrite unmanaged command: $bin/$name" >&2; exit 1
     fi
 done
-pkg install -y zsh git python tmux termux-api fzf zoxide fd ripgrep eza bat tree curl wget openssh unzip zip tar gzip bzip2 xz make clang
+pkg install -y zsh git python tmux termux-api fzf zoxide fd ripgrep eza bat tree curl wget openssh unzip zip tar gzip bzip2 xz-utils make clang
 mkdir -p "$target/tools" "$target/config" "$bin"
 for item in tools/termux_clipboard.py tools/safe_zip_for_llms.py tools/zip_for_llms.py config/zshrc config/tmux.conf AI_INSTRUCTIONS.md; do
     cp "$root/$item" "$target/$item"

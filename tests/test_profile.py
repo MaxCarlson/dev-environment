@@ -22,6 +22,7 @@ def test_create_profile_when_missing(tmp_path):
     assert ". 'managed.ps1'" in profile.read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(not hasattr(os, "link"), reason="os.link unavailable")
 def test_new_profile_does_not_overwrite_file_created_concurrently(tmp_path, monkeypatch):
     profile = tmp_path / "profile.ps1"
     real_link = os.link
@@ -108,13 +109,61 @@ def test_profile_with_extended_attributes_is_not_replaced(tmp_path):
     assert profile.read_bytes() == b"keep\n"
 
 
+@pytest.mark.skipif(not hasattr(os, "link"), reason="os.link unavailable")
 def test_refuse_multiple_hardlinks(tmp_path):
     profile, other = tmp_path / "profile.ps1", tmp_path / "other.ps1"
     profile.write_text("keep", encoding="utf-8")
-    os.link(profile, other)
+    try:
+        os.link(profile, other)
+    except PermissionError:
+        pytest.skip("platform does not permit hardlinks")
     with pytest.raises(ProfileError):
         update_profile(profile, ". 'managed.ps1'")
     assert other.read_text(encoding="utf-8") == "keep"
+
+
+def test_new_profile_fallback_without_os_link(tmp_path, monkeypatch):
+    import builtins
+
+    monkeypatch.delattr(os, "link", raising=False)
+    profile = tmp_path / "new-profile.ps1"
+    update_profile(profile, ". 'managed.ps1'")
+    assert ". 'managed.ps1'" in profile.read_text(encoding="utf-8")
+
+    racing = tmp_path / "racing.ps1"
+    real_open = builtins.open
+
+    def competing_open(file, mode="r", *args, **kwargs):
+        if file == racing and mode == "xb":
+            racing.write_text("concurrent user file", encoding="utf-8")
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", competing_open)
+    with pytest.raises(ProfileError, match="appeared"):
+        update_profile(racing, ". 'managed.ps1'")
+    assert racing.read_text(encoding="utf-8") == "concurrent user file"
+
+
+def test_new_profile_fallback_when_os_link_permission_denied(tmp_path, monkeypatch):
+    def denied_link(source, destination):
+        raise PermissionError("SELinux link denied")
+
+    monkeypatch.setattr(os, "link", denied_link)
+    profile = tmp_path / "profile.ps1"
+    update_profile(profile, ". 'managed.ps1'")
+    assert ". 'managed.ps1'" in profile.read_text(encoding="utf-8")
+
+
+def test_existing_profile_when_listxattr_unavailable(tmp_path, monkeypatch):
+    from tools import profile as profile_module
+
+    monkeypatch.delattr(os, "listxattr", raising=False)
+    profile = tmp_path / "profile"
+    profile.write_text("# user\n", encoding="utf-8")
+    update_profile(profile, "source managed")
+    assert "source managed" in profile.read_text(encoding="utf-8")
+    assert profile_module.remove_profile(profile) is True
+    assert profile.read_text(encoding="utf-8") == "# user\n"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows ACL contract")

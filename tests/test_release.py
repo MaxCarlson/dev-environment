@@ -116,3 +116,12 @@ def test_archive_packager_uses_bundled_source(tmp_path, monkeypatch):
     assert Path(sys.modules["zip_for_llms"].__file__).parent == tool_dir
     with zipfile.ZipFile(output) as result:
         assert "ok.txt" in result.namelist()
+
+
+def test_termux_installer_uses_xz_utils_package():
+    install_sh = (release.ROOT / "config/termux-lite/install.sh").read_text(encoding="utf-8")
+    pkg_lines = [line for line in install_sh.splitlines() if line.startswith("pkg install ")]
+    assert len(pkg_lines) == 1
+    packages = pkg_lines[0].split()
+    assert "xz-utils" in packages
+    assert "xz" not in packages
