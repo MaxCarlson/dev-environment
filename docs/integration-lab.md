@@ -6,8 +6,8 @@
 
 - **Remote**: `git@github.com:MaxCarlson/integration-lab.git`
 - **Branch**: `feat/initial-integration-lab-20261215-0115`
-- **Pinned commit**: `fa148fde1a6c1a7946c69fc639ed4b80bc7eb3f7` (IntLab `bf68853` also established alternate-checkout controller qualification; advance the pin once IntLab's final ownership-safety correction SHA is published).
-- **Established scope**: Termux preview (`live-termux-preview-d6e5549-v1`), Termux Lite checkout (`live-termux-lite-d6e5549-reinstall-v1`), Termux Lite standalone ZIP (`live-termux-lite-archive-d6e5549-v1`), WSL Lite (`live-wsl-lite-d6e5549-v1`), and WSL Full (`live-wsl-full-d6e5549-v2`). Windows Hyper-V (`IL-07`/`IL-09`) and physical ARM64 Termux remain pending.
+- **Pinned commit**: `681bc67320f354be6f4cf433649cb62b41c1c250` (validated code `b7e9769`, docs-only diff to `681bc673`; includes WSL `--exec` transport fix `38d4f73`, teardown hardening `7ec2a06`, controller contract `7401f17`, and ownership-safety / registry serialization `b7e9769`).
+- **Established scope**: Termux preview (`live-termux-preview-d6e5549-v1`, `live-termux-preview-d6e5549-alt-7401f17`), Termux Lite checkout (`live-termux-lite-d6e5549-reinstall-v1`), Termux Lite standalone ZIP (`live-termux-lite-archive-d6e5549-v1`), WSL Lite (`live-wsl-lite-d6e5549-v1`, `live-wsl-lite-d6e5549-v3`, parent-pinned `sched-devenv-wsl-lite-d6e5549c-20261215172627`), and WSL Full (`live-wsl-full-d6e5549-v2`). Windows Hyper-V (`IL-07`/`IL-09`) and physical ARM64 Termux remain pending.
 
 ## Lifecycle & Exclusions
 
