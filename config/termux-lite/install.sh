@@ -7,7 +7,7 @@ bin="$HOME/.local/bin"
 for path in "$target" "$target/tools" "$target/config" "$target/oh-my-zsh" "$target/plugins" "$target/plugins/zsh-autosuggestions" "$target/plugins/zsh-syntax-highlighting" "$bin" "$HOME/.zshrc"; do
     if [ -L "$path" ]; then echo "Refusing symlink: $path" >&2; exit 1; fi
 done
-for item in tools/termux_clipboard.py tools/zip_for_llms.py config/zshrc config/tmux.conf AI_INSTRUCTIONS.md; do
+for item in tools/termux_clipboard.py tools/safe_zip_for_llms.py tools/zip_for_llms.py config/zshrc config/tmux.conf AI_INSTRUCTIONS.md; do
     if [ -L "$target/$item" ]; then echo "Refusing symlink: $target/$item" >&2; exit 1; fi
     if [ -e "$target/$item" ] && ! cmp -s "$root/$item" "$target/$item"; then
         echo "Refusing to overwrite changed file: $target/$item" >&2; exit 1
@@ -21,7 +21,7 @@ for name in c2c rwc gcb scb otc tmuxcp zip-for-llms; do
 done
 pkg install -y zsh git python tmux termux-api fzf zoxide fd ripgrep eza bat tree curl wget openssh unzip zip tar gzip bzip2 xz make clang
 mkdir -p "$target/tools" "$target/config" "$bin"
-for item in tools/termux_clipboard.py tools/zip_for_llms.py config/zshrc config/tmux.conf AI_INSTRUCTIONS.md; do
+for item in tools/termux_clipboard.py tools/safe_zip_for_llms.py tools/zip_for_llms.py config/zshrc config/tmux.conf AI_INSTRUCTIONS.md; do
     cp "$root/$item" "$target/$item"
 done
 omz="$target/oh-my-zsh"
@@ -41,7 +41,7 @@ done
 cat > "$bin/zip-for-llms" <<'EOF'
 #!/usr/bin/env sh
 # dev-environment termux-lite wrapper
-exec python3 "$HOME/.local/share/dev-environment/termux-lite/tools/zip_for_llms.py" "$@"
+exec python3 "$HOME/.local/share/dev-environment/termux-lite/tools/safe_zip_for_llms.py" "$@"
 EOF
 chmod +x "$bin/zip-for-llms"
 line='[ -r "$HOME/.local/share/dev-environment/termux-lite/config/zshrc" ] && source "$HOME/.local/share/dev-environment/termux-lite/config/zshrc"'

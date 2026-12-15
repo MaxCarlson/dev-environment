@@ -13,6 +13,7 @@ FILES = {
     "config/termux-lite/README.md": "README.md",
     "config/termux-lite/ATTRIBUTION.md": "ATTRIBUTION.md",
     "tools/termux_clipboard.py": "tools/termux_clipboard.py",
+    "tools/safe_zip_for_llms.py": "tools/safe_zip_for_llms.py",
     "upstream/scripts/pyscripts/zip_for_llms.py": "tools/zip_for_llms.py",
 }
 UPSTREAM_HASHES = {
