@@ -6,14 +6,14 @@
 
 - **Remote**: `git@github.com:MaxCarlson/integration-lab.git`
 - **Branch**: `feat/initial-integration-lab-20261215-0115`
-- **Pinned commit**: `fa148fde1a6c1a7946c69fc639ed4b80bc7eb3f7` (includes WSL `--exec` transport fix `38d4f73`; coordinate final adoption pin with IntLab's forthcoming cleanup-hardened adoption candidate).
+- **Pinned commit**: `fa148fde1a6c1a7946c69fc639ed4b80bc7eb3f7` (IntLab `bf68853` also established alternate-checkout controller qualification; advance the pin once IntLab's final ownership-safety correction SHA is published).
 - **Established scope**: Termux preview (`live-termux-preview-d6e5549-v1`), Termux Lite checkout (`live-termux-lite-d6e5549-reinstall-v1`), Termux Lite standalone ZIP (`live-termux-lite-archive-d6e5549-v1`), WSL Lite (`live-wsl-lite-d6e5549-v1`), and WSL Full (`live-wsl-full-d6e5549-v2`). Windows Hyper-V (`IL-07`/`IL-09`) and physical ARM64 Termux remain pending.
 
 ## Lifecycle & Exclusions
 
 - Excluded from `lite`, `full`, and `custom` component selections (`tools/selection.py`).
 - Excluded from default `--no-recurse-submodules` clone workflows and `dist/termux-lite.zip` (`tools/release.py`).
-- Large VM images, AVD snapshots, caches, credentials, and run reports remain external to tracked Git (`%LOCALAPPDATA%\integration-lab` or `INTEGRATION_LAB_HOME`).
+- Large VM images, AVD snapshots, caches, credentials, and run reports remain external to tracked Git (`%LOCALAPPDATA%\integration-lab` or `ILAB_HOME`).
 
 ## Developer Initialization & Parent-Pinned Controller Verification
 

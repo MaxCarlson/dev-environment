@@ -12,7 +12,7 @@ python tools/migration.py --json
 
 `tools/migration.py` inspects existing checkouts, `.venv` directories, remotes, managed profile markers (`# dev-environment begin` / `# dev-environment end`), and `PATH` entries via `build_migration_preview(root, home)` and `plan_rollback(home)`:
 - Any checkout with uncommitted changes, unpushed commits (`ahead_count > 0`), multiple worktrees, nested submodules, or failed Git inspection (`action = "blocked-unknown-git-state"`) is preserved (`preserve-active-dev` / blocked) and must not be archived or removed.
-- `build_migration_preview` also includes per-platform `acceptance_commands` (`termux`, `wsl`, `windows`).
+- `build_migration_preview` loads authoritative per-platform `acceptance_checks` directly from the qualified candidate manifests (`manifests/termux-lite.toml`, `manifests/wsl-lite.toml`, `manifests/wsl-full.toml`, `manifests/windows-lite.toml`, `manifests/windows-full.toml`).
 - Local-only inventory records belong in `docs/migration-local.md` (gitignored; never commit or publish).
 
 ## 2. Staged Replacement & Validation
@@ -24,7 +24,7 @@ Before migrating an approved target:
 
 ## 3. Rollback Procedure
 
-- **Dry-run rollback plan**: `tools.migration.plan_rollback(home, profile_path=..., path_entries=...)` enumerates existing staged directories under `~/.local/share/dev-environment`, managed wrappers in `~/.local/bin` (tagged `# dev-environment ...`), managed profile blocks, and matching `PATH` entries without mutating disk state.
+- **Dry-run rollback plan**: `tools.migration.plan_rollback(home, profile_path=..., path_entries=...)` sets `inventory_authorizes_removal = False` and distinguishes general `discovered_dirs` / `unowned_discovered_dirs` (inventory-only; never eligible for removal) from positively owned `owned_rollback_dirs` (`.dev-environment-managed` or known staged clipboard markers), `managed_wrappers` (`# dev-environment ...` in `~/.local/bin`), `managed_profiles` (`# dev-environment begin/end`), and matching `PATH` entries without mutating disk state.
 - **Profile block removal**: `tools.profile.remove_profile(path)` removes only the managed `# dev-environment begin/end` block while preserving UTF-8 encoding, CRLF/LF line endings, and Windows DACLs.
 - **Installer failure recovery**: `windows_install.py` and `wsl_install.py` automatically unlink newly staged files if a later installation step fails; Termux `shared-python-modules` venv reconciliation backs up managed venvs to `*.bak-<pid>` and restores on failure.
 

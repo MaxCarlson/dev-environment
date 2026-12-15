@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tomllib
 
 try:
     from .windows_install import default_profile_path
@@ -127,33 +128,71 @@ def inspect_profile_state(profile_path):
     return info
 
 
-PLATFORM_ACCEPTANCE_COMMANDS = {
-    "termux": [
-        "bash install-termux.sh -p lite",
-        "zsh -ic 'for cmd in c2c rwc gcb scb otc tmuxcp zip-for-llms tmux fzf zoxide fd rg eza bat tree; do whence -w \"$cmd\"; done'",
-    ],
-    "wsl": [
-        "bash install-wsl.sh -p lite",
-        "zsh -ic 'for cmd in c2c rwc gcb scb otc tmuxcp zip-for-llms tmux; do whence -w \"$cmd\"; done'",
-        "$HOME/.local/share/dev-environment/venvs/shared-python-modules/bin/python -m pip check",
-    ],
-    "windows": [
-        "pwsh -NoProfile -File Install-Windows.ps1 -Profile Lite",
-        "pwsh -NoProfile -Command 'Get-Command c2c,rwc,gcb,scb,otc,zip-for-llms | Select-Object Name,Source'",
-    ],
+PLATFORM_ACCEPTANCE_MANIFESTS = {
+    "termux": ("manifests/termux-lite.toml",),
+    "wsl": ("manifests/wsl-lite.toml", "manifests/wsl-full.toml"),
+    "windows": ("manifests/windows-lite.toml", "manifests/windows-full.toml"),
+}
+_OWNED_PROFILE_MARKERS = {
+    "termux-lite": Path("tools/termux_clipboard.py"),
+    "wsl-lite": Path("tools/wsl_clipboard.py"),
+    "windows-lite": Path("tools/windows_clipboard.py"),
 }
 _WRAPPER_NAMES = ("c2c", "rwc", "gcb", "scb", "otc", "tmuxcp", "zip-for-llms")
 
 
+def _is_owned_staged_dir(path):
+    """Return True only when a directory carries positive dev-environment ownership proof."""
+    if (path / ".dev-environment-managed").is_file():
+        return True
+    marker = _OWNED_PROFILE_MARKERS.get(path.name)
+    return marker is not None and (path / marker).is_file()
+
+
+def load_acceptance_checks(root):
+    """Load authoritative qualified acceptance checks directly from candidate manifests."""
+    root = Path(root)
+    checks = {}
+    for target, rel_paths in PLATFORM_ACCEPTANCE_MANIFESTS.items():
+        target_checks = {}
+        for rel_path in rel_paths:
+            manifest_path = root / rel_path
+            if not manifest_path.is_file():
+                continue
+            data = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+            target_cfg = data.get("targets", {}).get(target, {})
+            if "test" in target_cfg:
+                target_checks[rel_path] = target_cfg["test"]
+        checks[target] = target_checks
+    return checks
+
+
 def plan_rollback(home, *, profile_path=None, path_entries=None):
-    """Build a non-destructive rollback plan for staged dev-environment artifacts."""
+    """Build a non-destructive rollback plan distinguishing discovery from positive ownership."""
     home = Path(home)
     share_dir = home / ".local" / "share" / "dev-environment"
-    staged_dirs = (
-        [str(p) for p in sorted(share_dir.iterdir()) if p.is_dir() and not p.is_symlink()]
-        if share_dir.is_dir() and not share_dir.is_symlink()
-        else []
-    )
+    discovered_dirs = []
+    owned_rollback_dirs = []
+    unowned_discovered_dirs = []
+    if share_dir.is_dir() and not share_dir.is_symlink():
+        for entry in sorted(share_dir.iterdir()):
+            if not entry.is_dir() or entry.is_symlink():
+                continue
+            if entry.name == "venvs":
+                for venv_entry in sorted(entry.iterdir()):
+                    if not venv_entry.is_dir() or venv_entry.is_symlink():
+                        continue
+                    discovered_dirs.append(str(venv_entry))
+                    if _is_owned_staged_dir(venv_entry):
+                        owned_rollback_dirs.append(str(venv_entry))
+                    else:
+                        unowned_discovered_dirs.append(str(venv_entry))
+            else:
+                discovered_dirs.append(str(entry))
+                if _is_owned_staged_dir(entry):
+                    owned_rollback_dirs.append(str(entry))
+                else:
+                    unowned_discovered_dirs.append(str(entry))
     bin_dir = home / ".local" / "bin"
     managed_wrappers = []
     if bin_dir.is_dir() and not bin_dir.is_symlink():
@@ -173,13 +212,16 @@ def plan_rollback(home, *, profile_path=None, path_entries=None):
     ]
     return {
         "dry_run": True,
-        "staged_dirs": staged_dirs,
+        "inventory_authorizes_removal": False,
+        "discovered_dirs": discovered_dirs,
+        "owned_rollback_dirs": owned_rollback_dirs,
+        "unowned_discovered_dirs": unowned_discovered_dirs,
         "managed_wrappers": managed_wrappers,
         "managed_profiles": [p["path"] for p in profiles if p["has_managed_block"]],
         "matching_path_entries": matching_path_entries,
         "steps": [
-            "Keep all existing legacy checkouts and .venv directories untouched during side-by-side staging.",
-            "If cutover validation fails, run tools.profile.remove_profile(path) on each managed profile and remove only staged dev-environment directories/managed wrappers.",
+            "Inventory discovery alone never authorizes removal; keep all existing legacy checkouts, .venv directories, and unowned_discovered_dirs untouched.",
+            "Only under explicit approval or authorized rollback, run tools.profile.remove_profile(path) on managed_profiles and remove only positively owned owned_rollback_dirs and managed_wrappers.",
             "Restore original PATH/env entries and do not archive or delete legacy checkouts without separate explicit approval after validated cutover.",
         ],
     }
@@ -206,7 +248,8 @@ def build_migration_preview(root, home, *, legacy_base=None, profile_path=None, 
         "matching_path_entries": rollback_plan["matching_path_entries"],
         "rollback_plan": rollback_plan,
         "rollback_steps": rollback_plan["steps"],
-        "acceptance_commands": PLATFORM_ACCEPTANCE_COMMANDS,
+        "acceptance_manifests": PLATFORM_ACCEPTANCE_MANIFESTS,
+        "acceptance_checks": load_acceptance_checks(root),
     }
 
 

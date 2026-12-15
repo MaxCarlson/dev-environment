@@ -46,16 +46,28 @@ def test_migration_preview_is_read_only_and_preserves_dirty_or_multi_worktree_ch
     assert by_name["scripts"]["remotes"] == ["origin=git@github.com:MaxCarlson/scripts.git"]
     assert by_name["dotfiles"]["action"] == "absent"
     assert "matching_path_entries" in preview
-    assert set(preview["acceptance_commands"]) == {"termux", "wsl", "windows"}
+    assert set(preview["acceptance_checks"]) == {"termux", "wsl", "windows"}
+    assert "manifests/wsl-lite.toml" in preview["acceptance_checks"]["wsl"]
+    assert any("whence -w" in " ".join(cmd) for cmd in preview["acceptance_checks"]["wsl"]["manifests/wsl-lite.toml"])
     assert preview["rollback_plan"]["dry_run"] is True
+    assert preview["rollback_plan"]["inventory_authorizes_removal"] is False
     assert "Migration Preview" in migration.format_migration_preview(preview)
     assert zshrc.read_text(encoding="utf-8") == "# user zsh\n"
 
 
-def test_plan_rollback_enumerates_only_managed_staged_artifacts(tmp_path):
+def test_plan_rollback_distinguishes_discovered_and_positively_owned_artifacts(tmp_path):
     home = tmp_path / "home"
-    staged = home / ".local" / "share" / "dev-environment" / "wsl-lite"
-    staged.mkdir(parents=True)
+    owned_profile = home / ".local" / "share" / "dev-environment" / "wsl-lite"
+    (owned_profile / "tools").mkdir(parents=True)
+    (owned_profile / "tools" / "wsl_clipboard.py").write_text("# clip\n", encoding="utf-8")
+
+    owned_venv = home / ".local" / "share" / "dev-environment" / "venvs" / "shared-python-modules"
+    owned_venv.mkdir(parents=True)
+    (owned_venv / ".dev-environment-managed").write_text("managed\n", encoding="utf-8")
+
+    unowned_dir = home / ".local" / "share" / "dev-environment" / "custom-user-notes"
+    unowned_dir.mkdir(parents=True)
+
     bin_dir = home / ".local" / "bin"
     bin_dir.mkdir(parents=True)
     (bin_dir / "gcb").write_text("#!/usr/bin/env sh\n# dev-environment wsl-lite wrapper\n", encoding="utf-8")
@@ -69,7 +81,10 @@ def test_plan_rollback_enumerates_only_managed_staged_artifacts(tmp_path):
         path_entries=[str(bin_dir), "C:/legacy/scripts/bin", "C:/Windows/System32"],
     )
     assert plan["dry_run"] is True
-    assert plan["staged_dirs"] == [str(staged)]
+    assert plan["inventory_authorizes_removal"] is False
+    assert set(plan["discovered_dirs"]) == {str(owned_profile), str(owned_venv), str(unowned_dir)}
+    assert set(plan["owned_rollback_dirs"]) == {str(owned_profile), str(owned_venv)}
+    assert plan["unowned_discovered_dirs"] == [str(unowned_dir)]
     assert plan["managed_wrappers"] == [str(bin_dir / "gcb")]
     assert plan["managed_profiles"] == [str(zshrc)]
     assert plan["matching_path_entries"] == ["C:/legacy/scripts/bin"]
