@@ -1,0 +1,43 @@
+from pathlib import Path
+import subprocess
+
+from tools import migration
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_migration_preview_is_read_only_and_preserves_dirty_or_multi_worktree_checkouts(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    legacy = tmp_path / "legacy"
+    scripts = legacy / "scripts"
+    (scripts / ".git").mkdir(parents=True)
+    (scripts / ".venv").mkdir()
+    zshrc = home / ".zshrc"
+    zshrc.write_text("# user zsh\n", encoding="utf-8")
+
+    def fake_run(cmd, capture_output=True, text=True, check=False):
+        if "status" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout=" M foo.py\n", stderr="")
+        if "worktree" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout="worktree a\nworktree b\n", stderr="")
+        if "--abbrev-ref" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout="main\n", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="deadbeef\n", stderr="")
+
+    preview = migration.build_migration_preview(
+        ROOT,
+        home,
+        legacy_base=legacy,
+        profile_path=home / "Documents/PowerShell/Microsoft.PowerShell_profile.ps1",
+        run=fake_run,
+    )
+    assert preview["dry_run"] is True
+    by_name = {c["name"]: c for c in preview["checkouts"]}
+    assert by_name["scripts"]["action"] == "preserve-active-dev"
+    assert by_name["scripts"]["dirty_count"] == 1
+    assert by_name["scripts"]["worktree_count"] == 2
+    assert by_name["scripts"]["has_venv"] is True
+    assert by_name["dotfiles"]["action"] == "absent"
+    assert "Migration Preview" in migration.format_migration_preview(preview)
+    assert zshrc.read_text(encoding="utf-8") == "# user zsh\n"

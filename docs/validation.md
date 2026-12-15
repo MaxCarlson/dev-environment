@@ -20,6 +20,8 @@ The Windows Lite candidate (`.\Install-Windows.ps1 -Profile Lite -Execute`) stag
 
 Full and Custom profiles (`tools/components.py`) execute selected compatible components in isolated boundaries: `shared-python-modules` into `~/.local/share/dev-environment/venvs/shared-python-modules` with `pip check`, `scripts` via `setup.py --repository-only`, `llm-agent-toolkit` via `setup.py --profile core --no-path --execute` (excluded on Termux), and `dotfiles`/`W11-powershell` via the bounded Lite shell/profile adapters.
 
+`tools/profile.py` provides `remove_profile()` for DACL/UTF-8/CRLF-preserving rollback of the managed `# dev-environment begin/end` block, and `windows_install.py` / `wsl_install.py` unlink newly staged files if a later step fails. `tools/migration.py` provides a read-only migration inventory and dry-run rollback plan without modifying checkouts, `.venv`s, or scheduled tasks.
+
 ### Explicit wheelhouse evaluation (`shared-python-modules` `fdc93f32d92a5e11c3da321d363f4073ef0af8bb`)
 
 - **Pin distinction**: The repository submodule remains pinned at `9c44fba7bad98f6ab252832b506b3ca9112b6d10` (`mxc-platform-utils` 0.9.0, `mxc-script-logging` 0.1.1). The corrected wheels below were built in an isolated temporary directory from fetched commit `fdc93f32d92a5e11c3da321d363f4073ef0af8bb`; reproducibility from the pinned `9c44fba7` checkout is not claimed.

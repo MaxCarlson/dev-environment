@@ -85,14 +85,21 @@ def install(root, home, run=None):
         if result.returncode:
             return result.returncode
     _preflight(home, files)
-    for path, (data, mode) in files.items():
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                with path.open("xb") as stream:
-                    stream.write(data)
-            except FileExistsError as error:
-                raise ValueError(f"file appeared during installation: {path}") from error
-            os.chmod(path, mode)
-    update_profile(home / ".zshrc", PROFILE_LINE)
+    created = []
+    try:
+        for path, (data, mode) in files.items():
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    with path.open("xb") as stream:
+                        stream.write(data)
+                except FileExistsError as error:
+                    raise ValueError(f"file appeared during installation: {path}") from error
+                os.chmod(path, mode)
+                created.append(path)
+        update_profile(home / ".zshrc", PROFILE_LINE)
+    except Exception:
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
+        raise
     return 0

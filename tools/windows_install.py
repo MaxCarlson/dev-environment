@@ -99,13 +99,20 @@ def install(root, home, profile_path=None, python_exe=None):
     resolved_profile = Path(profile_path) if profile_path is not None else default_profile_path(home)
     files = _managed_files(root, home, python_exe=python_exe)
     _preflight(home, files, resolved_profile)
-    for path, data in files.items():
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                with path.open("xb") as stream:
-                    stream.write(data)
-            except FileExistsError as error:
-                raise ValueError(f"file appeared during installation: {path}") from error
-    update_profile(resolved_profile, PROFILE_LINE)
+    created = []
+    try:
+        for path, data in files.items():
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    with path.open("xb") as stream:
+                        stream.write(data)
+                except FileExistsError as error:
+                    raise ValueError(f"file appeared during installation: {path}") from error
+                created.append(path)
+        update_profile(resolved_profile, PROFILE_LINE)
+    except Exception:
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
+        raise
     return 0

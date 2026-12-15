@@ -15,9 +15,7 @@ def preview_profile(path, line):
     return _prepare_profile(Path(path), line)[1]
 
 
-def _prepare_profile(path, line):
-    if "\n" in line or "\r" in line:
-        raise ProfileError("profile loader must be a single line")
+def _read_checked_profile(path):
     if path.is_symlink():
         raise ProfileError("refusing to modify a symlinked profile")
     existing = b""
@@ -42,6 +40,13 @@ def _prepare_profile(path, line):
         existing.decode("utf-8-sig")
     except UnicodeDecodeError as error:
         raise ProfileError("profile is not UTF-8; refusing to modify it") from error
+    return existing, old_mode
+
+
+def _prepare_profile(path, line):
+    if "\n" in line or "\r" in line:
+        raise ProfileError("profile loader must be a single line")
+    existing, old_mode = _read_checked_profile(path)
     newline = b"\r\n" if b"\r\n" in existing else b"\n"
     begin = b"# dev-environment begin"
     end = b"# dev-environment end"
@@ -60,6 +65,36 @@ def update_profile(path, line):
     existing, content, old_mode = _prepare_profile(path, line)
     if existing == content:
         return
+    _write_profile_bytes(path, existing, content, old_mode, lambda: _prepare_profile(path, line))
+
+
+def remove_profile(path):
+    """Remove a single well-formed dev-environment managed block, preserving unmanaged lines."""
+    path = Path(path)
+    if not path.exists():
+        return False
+    existing, old_mode = _read_checked_profile(path)
+    begin = b"# dev-environment begin"
+    end = b"# dev-environment end"
+    if begin not in existing and end not in existing:
+        return False
+    if existing.count(begin) != 1 or existing.count(end) != 1:
+        raise ProfileError("existing managed profile block is malformed")
+    start = existing.index(begin)
+    stop = existing.index(end)
+    if stop < start:
+        raise ProfileError("existing managed profile block is malformed")
+    after_end = stop + len(end)
+    if existing[after_end:after_end + 2] == b"\r\n":
+        after_end += 2
+    elif existing[after_end:after_end + 1] == b"\n":
+        after_end += 1
+    content = existing[:start] + existing[after_end:]
+    _write_profile_bytes(path, existing, content, old_mode, lambda: (_read_checked_profile(path)[0], None, _read_checked_profile(path)[1]))
+    return True
+
+
+def _write_profile_bytes(path, existing, content, old_mode, recheck):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_name = None
     try:
@@ -68,7 +103,7 @@ def update_profile(path, line):
             stream.write(content)
         if old_mode is not None:
             os.chmod(temp_name, old_mode)
-            current, _, current_mode = _prepare_profile(path, line)
+            current, _, current_mode = recheck()
             if current != existing or current_mode != old_mode:
                 raise ProfileError("profile changed during installation")
         if old_mode is None:

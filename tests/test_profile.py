@@ -140,3 +140,15 @@ def test_windows_profile_retains_explicit_acl(tmp_path):
     before = dacl()
     update_profile(profile, ". 'managed.ps1'")
     assert dacl() == before
+
+
+def test_remove_profile_restores_unmanaged_content(tmp_path):
+    from tools.profile import remove_profile
+
+    profile = tmp_path / "profile.ps1"
+    profile.write_bytes(b"# user line 1\r\n# user line 2\r\n")
+    update_profile(profile, ". 'managed.ps1'")
+    assert b"# dev-environment begin" in profile.read_bytes()
+    assert remove_profile(profile) is True
+    assert profile.read_bytes() == b"# user line 1\r\n# user line 2\r\n"
+    assert remove_profile(profile) is False

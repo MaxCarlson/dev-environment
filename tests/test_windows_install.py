@@ -60,3 +60,17 @@ def test_windows_lite_preflight_rejects_conflicting_profile_block(tmp_path):
     with pytest.raises(profile.ProfileError, match="differs"):
         windows_install.install(ROOT, home, profile_path=profile_path)
     assert not (home / ".local" / "bin" / "c2c.cmd").exists()
+
+
+def test_windows_lite_cleans_up_new_files_if_profile_update_fails(tmp_path, monkeypatch):
+    home = tmp_path / "user"
+    home.mkdir()
+    profile_path = home / "Documents" / "PowerShell" / "Microsoft.PowerShell_profile.ps1"
+
+    def fail_update(path, line):
+        raise OSError("simulated profile write failure")
+
+    monkeypatch.setattr(windows_install, "update_profile", fail_update)
+    with pytest.raises(OSError, match="simulated"):
+        windows_install.install(ROOT, home, profile_path=profile_path)
+    assert not (home / ".local" / "bin" / "c2c.cmd").exists()
