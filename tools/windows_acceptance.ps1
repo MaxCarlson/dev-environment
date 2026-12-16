@@ -122,12 +122,14 @@ switch ($Check) {
     'Rollback' {
         $owned = Assert-Ownership
         $before = @((Get-PersistedPath -Scope User) -split ';' | Where-Object { $_ })
-        $expected = if ($owned) { @($before | Where-Object { -not (Test-SamePath $_ $bin) }) } else { $before }
+        # @(...) around the whole `if`: a statement used as an expression unrolls its output, so a
+        # one-entry result would become a bare string (and $expected[0] its first character).
+        $expected = @(if ($owned) { $before | Where-Object { -not (Test-SamePath $_ $bin) } } else { $before })
         $profilePath = (& python -c "from tools.windows_install import default_profile_path; from pathlib import Path; print(default_profile_path(Path.home()))").Trim()
         & python -c "from tools.windows_install import uninstall; from pathlib import Path; uninstall(Path('.').resolve(), Path.home())"
         if ($LASTEXITCODE -ne 0) { throw "uninstall exit code $LASTEXITCODE" }
         $after = @((Get-PersistedPath -Scope User) -split ';' | Where-Object { $_ })
-        if ($after.Count -ne $expected.Count -or @(0..([Math]::Max($after.Count, 1) - 1) | Where-Object { $after.Count -and $after[$_] -ne $expected[$_] }).Count) {
+        if (-not [string]::Equals(($after -join ';'), ($expected -join ';'), [StringComparison]::OrdinalIgnoreCase)) {
             throw "User PATH after rollback differs from expectation (owned=$owned).`nexpected: $($expected -join ';')`nactual:   $($after -join ';')"
         }
         if ($owned -and (Test-Path -LiteralPath $stateFile)) { throw 'ownership record left behind after removing the owned entry' }

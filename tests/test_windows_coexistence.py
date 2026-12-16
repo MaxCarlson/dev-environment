@@ -223,14 +223,17 @@ def test_clipboard_aliases_follow_launcher_resolution_in_either_profile_order(la
     assert custom["gcb"].startswith("Alias:") and "Write-Output" in custom["gcb"]
 
 
+# One preexisting entry is the shape of a clean Windows account (only WindowsApps); it once hid an
+# acceptance-script bug where a one-element expected PATH collapsed to a string and compared by character.
+@pytest.mark.parametrize("preexisting", [[r"C:\preexisting1", r"C:\preexisting2"], [r"C:\preexisting1"]], ids=["two-others", "one-other"])
 @pytest.mark.parametrize("entry_initially_present", [False, True], ids=["entry-absent", "entry-unmanaged-present"])
-def test_cli_install_and_shared_acceptance_script_end_to_end(lab, entry_initially_present):
+def test_cli_install_and_shared_acceptance_script_end_to_end(lab, entry_initially_present, preexisting):
     """Actual `tools/install.py --execute` path plus the exact script the manifests run."""
     home, _, store = lab
     env = _env(home, extra_path=str(Path(sys.executable).parent))
     env["DEVENV_TEST_USER_ENV_STORE"] = str(store.path)
     entry = str(home / ".local" / "bin")
-    initial = r"C:\preexisting1;" + (entry + ";" if entry_initially_present else "") + r"C:\preexisting2"
+    initial = ";".join(preexisting[:1] + ([entry] if entry_initially_present else []) + preexisting[1:])
     store.set(initial)
     script = str(ROOT / "tools" / "windows_acceptance.ps1")
     expect = "Unmanaged" if entry_initially_present else "Owned"
