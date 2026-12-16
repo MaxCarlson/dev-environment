@@ -15,7 +15,14 @@ Launchers (`c2c`, `rwc`, `gcb`, `scb`, `otc`, `zip-for-llms`) are `.cmd` wrapper
 - A long-lived process (a service, an IntLab guest agent) keeps the environment it started with. Acceptance checks therefore rebuild PATH from the persisted Machine and User values to model a fresh logon.
 - Uninstall: `windows_install.uninstall()` removes managed files whose bytes still match, the managed profile block and the owned PATH entry; modified files are left and reported.
 
-Known limitation: reinstalling over an installed older revision of a managed file (for example an older `profile.ps1`) is refused by the existing byte-compare preflight; use `uninstall()` first. Upgrade-in-place is not implemented.
+### Upgrading an installed older revision
+
+Existing installs record no manifest, so ownership of a managed file is decided by content. `windows_install.SUPERSEDED_SHA256` lists the LF-normalized SHA-256 of every earlier shipped version of the DevEnv-owned files that have changed (`config/profile.ps1`, `tools/safe_zip_for_llms.py`); `tests/test_windows_install.py::test_superseded_hashes_are_real_shipped_versions_from_history` ties each entry to a real commit.
+
+- **Reinstall (`Install-Windows.ps1 -Execute`)**: a managed file whose content *exactly* matches a listed older version is replaced atomically with the current one, and restored if a later step fails. Preview (`plan()['upgrades']`) lists them without writing. Any other difference (user edit, partial edit, unknown version) is refused before anything is written, and the file is left untouched.
+- **Uninstall** removes a managed file that matches the current or a listed older version; a modified file is left in place and reported.
+- Upstream-sourced files (`zip_for_llms.py`, the two W11 modules) are never upgraded in place: they are hash-pinned to the current revision, so a different copy is treated as modified.
+- Limits: launcher `.cmd` wrappers embed the interpreter path and are not content-recognizable across interpreters. If the Python interpreter changed, run `uninstall` with the original `python_exe` (or delete the six wrappers after confirming they are DevEnv's), then reinstall. A refused file means: inspect it, move your edits elsewhere, delete the file, reinstall. Maintainers must append the previous hash to `SUPERSEDED_SHA256` whenever a DevEnv-owned shipped file changes.
 
 ## B. Clipboard command ownership
 

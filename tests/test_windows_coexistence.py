@@ -223,25 +223,38 @@ def test_clipboard_aliases_follow_launcher_resolution_in_either_profile_order(la
     assert custom["gcb"].startswith("Alias:") and "Write-Output" in custom["gcb"]
 
 
-def test_cli_install_and_shared_acceptance_script_end_to_end(lab, tmp_path):
+@pytest.mark.parametrize("entry_initially_present", [False, True], ids=["entry-absent", "entry-unmanaged-present"])
+def test_cli_install_and_shared_acceptance_script_end_to_end(lab, entry_initially_present):
     """Actual `tools/install.py --execute` path plus the exact script the manifests run."""
     home, _, store = lab
     env = _env(home, extra_path=str(Path(sys.executable).parent))
     env["DEVENV_TEST_USER_ENV_STORE"] = str(store.path)
-    store.set(r"C:\preexisting1;C:\preexisting2")
+    entry = str(home / ".local" / "bin")
+    initial = r"C:\preexisting1;" + (entry + ";" if entry_initially_present else "") + r"C:\preexisting2"
+    store.set(initial)
     script = str(ROOT / "tools" / "windows_acceptance.ps1")
+    expect = "Unmanaged" if entry_initially_present else "Owned"
+    wrong = "Owned" if entry_initially_present else "Unmanaged"
 
     def run(*cmd, **extra):
         return subprocess.run(list(cmd), env={**env, **extra}, cwd=ROOT, capture_output=True, text=True, check=False)
 
+    def check(name, *extra):
+        return run(PWSH, "-NoProfile", "-File", script, "-Check", name, *extra)
+
     for _ in range(2):  # install, then repeated install
         install = run(sys.executable, "tools/install.py", "--platform", "windows", "--profile", "lite", "--execute")
         assert install.returncode == 0, install.stderr + install.stdout
-        persisted = run(PWSH, "-NoProfile", "-File", script, "-Check", "Persisted")
-        assert persisted.returncode == 0, persisted.stderr + persisted.stdout
-    assert store.get()[0].startswith(r"C:\preexisting1;C:\preexisting2;")
+        for extra in ((), ("-Expect", expect)):
+            persisted = check("Persisted", *extra)
+            assert persisted.returncode == 0, persisted.stderr + persisted.stdout
+    after_install = store.get()[0]
+    assert after_install.lower().count(entry.lower()) == 1
+    assert after_install == initial if entry_initially_present else after_install == initial + ";" + entry
+    # The ownership assertion is real: the wrong expectation must fail, not be skipped.
+    assert check("Persisted", "-Expect", wrong).returncode != 0
 
-    nop = run(PWSH, "-NoProfile", "-File", script, "-Check", "NoProfile")
+    nop = check("NoProfile")
     assert nop.returncode == 0, nop.stderr + nop.stdout
     profile_ps1 = home / ".local" / "share" / "dev-environment" / "windows-lite" / "config" / "profile.ps1"
     prof = run(PWSH, "-NoProfile", "-Command", f". '{profile_ps1}'; & '{script}' -Check Profile")
@@ -249,7 +262,11 @@ def test_cli_install_and_shared_acceptance_script_end_to_end(lab, tmp_path):
     func = run(PWSH, "-NoProfile", "-Command", f"$env:PATH='{home / '.local' / 'bin'};' + $env:PATH; & '{script}' -Check Functional")
     assert func.returncode == 0, func.stderr + func.stdout
 
-    rollback = run(PWSH, "-NoProfile", "-File", script, "-Check", "Rollback")
+    assert check("Rollback", "-Expect", wrong).returncode != 0
+    assert store.get()[0] == after_install  # a failed expectation must not have rolled anything back
+    rollback = check("Rollback", "-Expect", expect)
     assert rollback.returncode == 0, rollback.stderr + rollback.stdout
-    assert store.get()[0] == r"C:\preexisting1;C:\preexisting2"
+    # Unmanaged entry survives in its original position; an owned entry is removed.
+    assert store.get()[0] == initial
     assert not (home / ".local" / "state" / "dev-environment" / "user-path-state.json").exists()
+    assert not list((home / ".local" / "bin").glob("*.cmd"))

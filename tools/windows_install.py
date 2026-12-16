@@ -2,8 +2,10 @@
 
 import ctypes
 import hashlib
+import os
 from pathlib import Path
 import sys
+import tempfile
 
 try:
     from . import user_path
@@ -16,6 +18,21 @@ except ImportError:
     from tools.release import UPSTREAM_HASHES
 
 PROFILE_LINE = ". (Join-Path $HOME '.local\\share\\dev-environment\\windows-lite\\config\\profile.ps1')"
+# SHA-256 (LF-normalized) of earlier DevEnv-shipped versions of the DevEnv-owned files, keyed by
+# destination under windows-lite/. An existing file whose content exactly matches one of these
+# is a legitimate older installer-managed copy and may be upgraded in place; any other difference
+# is treated as a user edit and refused. Upstream-sourced files are never listed (they are
+# hash-pinned to the current revision instead). Append a new entry whenever a shipped file changes.
+SUPERSEDED_SHA256 = {
+    "config/profile.ps1": frozenset({
+        "276492adf94f6f5fd07fa3e5c9c3500d8a605715503e891de32fc40dd421acf8",  # 358bc71
+        "8f30dc3c0c7aafb90f6de84b2994ea25b5216331c51873d74100d3fd2c2afc53",  # 4f1bc77
+    }),
+    "tools/safe_zip_for_llms.py": frozenset({
+        "60ef2a76f8056410bd94ac27eebf6337f6c7da42bb80eb8919e5276319cbdb51",  # bf7db3e
+        "c355520010cd84126b66e33c339a7524bc6003ff324b5f84fc030d7b78859d75",  # 034a074
+    }),
+}
 COMMANDS = ("c2c", "rwc", "gcb", "scb", "otc", "zip-for-llms")
 
 
@@ -93,13 +110,48 @@ def _check_path_links(root_anchor, path):
             raise ValueError(f"refusing linked path: {current}")
 
 
+def _is_superseded(home, path, existing):
+    """True when ``existing`` is exactly a previously shipped version of a DevEnv-owned file."""
+    base = Path(home) / ".local" / "share" / "dev-environment" / "windows-lite"
+    try:
+        rel = path.relative_to(base).as_posix()
+    except ValueError:
+        return False
+    digest = hashlib.sha256(existing.replace(b"\r\n", b"\n")).hexdigest()
+    return digest in SUPERSEDED_SHA256.get(rel, ())
+
+
 def _preflight(home, files, profile_path):
+    """Validate targets; return {path: old_bytes} for exactly-recognized older managed files."""
+    upgrades = {}
     for path, data in files.items():
         _check_path_links(home, path)
-        if path.exists() and (not path.is_file() or path.read_bytes() != data):
+        if not path.exists():
+            continue
+        if not path.is_file():
             raise ValueError(f"refusing to overwrite changed or unmanaged file: {path}")
+        existing = path.read_bytes()
+        if existing == data:
+            continue
+        if _is_superseded(home, path, existing):
+            upgrades[path] = existing
+            continue
+        raise ValueError(f"refusing to overwrite changed or unmanaged file: {path}")
     _check_path_links(home, profile_path)
     preview_profile(profile_path, PROFILE_LINE)
+    return upgrades
+
+
+def _replace_bytes(path, data):
+    """Atomically replace ``path`` content, preserving the file's other attributes."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temp = stream.name
+        stream.write(data)
+    try:
+        os.replace(temp, path)
+    except Exception:
+        os.unlink(temp)
+        raise
 
 
 def launcher_dir(home):
@@ -111,7 +163,7 @@ def plan(root, home, profile_path=None, python_exe=None, user_path_store=None):
     root, home = Path(root), Path(home)
     resolved_profile = Path(profile_path) if profile_path is not None else default_profile_path(home)
     files = _managed_files(root, home, python_exe=python_exe)
-    _preflight(home, files, resolved_profile)
+    upgrades = _preflight(home, files, resolved_profile)
     store = user_path.resolve_store(home, user_path_store)
     entry = str(launcher_dir(home))
     path_plan = (
@@ -121,6 +173,7 @@ def plan(root, home, profile_path=None, python_exe=None, user_path_store=None):
     )
     return {
         "files": sorted(str(path) for path, data in files.items() if not path.exists()),
+        "upgrades": sorted(str(path) for path in upgrades),
         "profile": str(resolved_profile),
         "user_path": path_plan,
     }
@@ -138,7 +191,7 @@ def install(root, home, profile_path=None, python_exe=None, user_path_store=None
         raise ValueError(f"home directory does not exist: {home}")
     resolved_profile = Path(profile_path) if profile_path is not None else default_profile_path(home)
     files = _managed_files(root, home, python_exe=python_exe)
-    _preflight(home, files, resolved_profile)
+    upgrades = _preflight(home, files, resolved_profile)
     store = user_path.resolve_store(home, user_path_store)
     state_file = user_path.state_path(home)
     entry = str(launcher_dir(home))
@@ -146,8 +199,12 @@ def install(root, home, profile_path=None, python_exe=None, user_path_store=None
         user_path.read_state(state_file)
         store.get()
     created = []
+    upgraded = {}
     path_added = False
     try:
+        for path, old in upgrades.items():
+            _replace_bytes(path, files[path])
+            upgraded[path] = old
         for path, data in files.items():
             if not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -165,6 +222,8 @@ def install(root, home, profile_path=None, python_exe=None, user_path_store=None
             user_path.remove_owned_entry(store, state_file, entry)
         for path in reversed(created):
             path.unlink(missing_ok=True)
+        for path, old in upgraded.items():
+            _replace_bytes(path, old)
         raise
     return 0
 
@@ -187,7 +246,8 @@ def uninstall(root, home, profile_path=None, python_exe=None, user_path_store=No
     for path, data in files.items():
         _check_path_links(home, path)
         if path.is_file():
-            if path.read_bytes() == data:
+            existing = path.read_bytes()
+            if existing == data or _is_superseded(home, path, existing):
                 path.unlink()
             else:
                 kept.append(path)

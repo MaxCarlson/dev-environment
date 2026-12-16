@@ -72,3 +72,18 @@ Production migration (`DE-15`–`DE-16`, `DE-20`) and final branch merge remain 
 Host (non-live) evidence for the Windows contracts in `docs/windows-integration.md`: `tests/test_user_path.py`, `tests/test_windows_install.py` and `tests/test_windows_coexistence.py` (real DevEnv installer, real `Install-ProfileBootstrap.ps1`, fixture homes, file-backed User PATH store; no host registry, profile or backup writes). Run through Toolkit's headless `test-consumer` boundary. Live Windows Lite/Full qualification of this exact candidate by the IntLab workstream is pending: the manifests now call `tools/windows_acceptance.ps1` (`Persisted`, `NoProfile`, `Profile`, `Functional`, `Rollback`) and repeat the install. The Win32 clipboard round trip needs an interactive desktop and remains unqualified. Receipts above for `d6e5549` stay valid for the Termux and WSL contracts, which this change does not touch.
 
 Host suite at `ae6a4622038cf23fdb8a2b80244e35835ebe11d2` (code; later commits are documentation only): `132 passed, 2 skipped` (`llmtk-20261216T025900-8d74a44a743f4237a04be91386e5b358-tsa47cow`, exit 0) via Toolkit's headless `test-consumer`, `--workers 0`. The Termux Lite archive rebuilds to the previously qualified SHA-256 `866c4bc631cd8e0780f6fbeeda95eda2aae377323a9bf453e10a1543cdae34f4`, so the `d6e5549` Termux/WSL receipts remain valid.
+
+### Receipt applicability for the final candidate (relative to `d6e5549`)
+
+Unchanged since `d6e5549` (empty `git diff`): `install-termux.sh`, `install-wsl.sh`, `tools/components.py`, `tools/wsl_install.py`, `tools/wsl_clipboard.py`, `tools/termux_clipboard.py`, `tools/selection.py`, `config/termux-lite/**`, `config/wsl-lite/**`, and the manifests `termux-lite.toml`, `termux-preview.toml`, `wsl-lite.toml`, `wsl-full.toml`, `preview.toml`. The Termux Lite archive still builds to SHA-256 `866c4bc631cd8e0780f6fbeeda95eda2aae377323a9bf453e10a1543cdae34f4`. `llm-agent-toolkit`, `scripts` and `shared-python-modules` pins are unchanged. Changed but not executed by WSL/Termux installs: `tools/install.py` (Windows-only preview line; the termux/wsl execute paths are unchanged), `tools/migration.py`, and the `dotfiles`/`W11-powershell` pins (no WSL/Termux installer reads either).
+
+| Receipt | Still applicable | Basis |
+| --- | --- | --- |
+| `live-termux-lite-archive-d6e5549-v1` (archive SHA `866c4bc6…`) | Yes | Artifact hash identical; installer inputs unchanged |
+| `live-termux-lite-d6e5549-reinstall-v1` (checkout install) | Yes, for installer behavior | Executed files and manifest unchanged; the staged tree gained unexecuted files |
+| `live-wsl-lite-d6e5549-v1/v3`, `sched-devenv-wsl-lite-d6e5549c-*` | Yes | Same |
+| `live-wsl-full-d6e5549-v2` | Yes for executed behavior; optional re-run | Manifest stages `upstream/dotfiles`, whose pin changed; no WSL path executes it |
+| `live-termux-preview-d6e5549-v1` (`99 passed, 5 skipped`) | **No** | Manifest runs `pytest -q tests` over the staged tree, whose test set and staged `W11-powershell` changed; must be re-run |
+| Windows receipts (`live-win-*-d6e5549-v1`, fixture) | **No** for Lite/Full install contracts | `windows_install.py`, `profile.ps1`, the Windows manifests and the acceptance script changed; the fixture receipt (`live-win-fixture-v2`) concerns IntLab only and stays valid |
+
+Any Windows acceptance run prepared against `ae6a462` used the earlier `tools/windows_acceptance.ps1`; the final candidate changes that script's `Persisted` and `Rollback` semantics (ownership-aware, `-Expect Auto|Owned|Unmanaged`; the CLI used by the manifests is unchanged) and `windows_install.py` (in-place upgrade of exactly recognized older files). Results from `ae6a462` therefore do not carry over to the final SHA.

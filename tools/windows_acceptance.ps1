@@ -6,7 +6,7 @@
     Invoked by manifests/windows-*.toml after `Install-Windows.ps1 -Execute`. Each -Check is
     independent and exits nonzero with a message on failure:
 
-      Persisted   exactly one persisted User PATH entry for $HOME\.local\bin, ownership recorded
+      Persisted   exactly one persisted User PATH entry for $HOME\.local\bin
       NoProfile   a fresh logon session's PATH (Machine + persisted User) resolves every launcher
                   as an external Application. Run with `pwsh -NoProfile`. Native alias precedence
                   (gcb/scb) is deliberately NOT asserted here: it is a profile concern.
@@ -14,14 +14,21 @@
                   or function shadowing) and SessionTools/ArgumentHelper are discoverable
       Functional  otc exit-code propagation, zip-for-llms archive creation and listing
       Rollback    DevEnv uninstall removes only owned files, the profile block and the owned PATH
-                  entry; preexisting PATH entries and unrelated profile content survive
+                  entry; every other User PATH entry (including an unmanaged $HOME\.local\bin that
+                  was present before installation) survives unchanged and in order
+
+    -Expect states who must own the launcher PATH entry. Auto (default) derives it from the
+    installer's ownership record (`~/.local/state/dev-environment/user-path-state.json`): owned
+    when the record lists the entry, unmanaged otherwise. Use Owned on a guest known to start
+    without the entry so a missing ownership record fails instead of being read as unmanaged.
 
     DEVENV_TEST_USER_ENV_STORE (JSON file, same shape as the dotfiles test store) replaces the
     registry so the script can be exercised on a development host without touching it.
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Persisted', 'NoProfile', 'Profile', 'Functional', 'Rollback')][string]$Check
+    [Parameter(Mandatory)][ValidateSet('Persisted', 'NoProfile', 'Profile', 'Functional', 'Rollback')][string]$Check,
+    [ValidateSet('Auto', 'Owned', 'Unmanaged')][string]$Expect = 'Auto'
 )
 $ErrorActionPreference = 'Stop'
 $launchers = 'c2c', 'rwc', 'gcb', 'scb', 'otc', 'zip-for-llms'
@@ -48,6 +55,21 @@ function Get-UserPathHits {
     return @((Get-PersistedPath -Scope User) -split ';' | Where-Object { $_ -and (Test-SamePath $_ $bin) })
 }
 
+$stateFile = Join-Path $HOME '.local\state\dev-environment\user-path-state.json'
+
+function Test-EntryOwned {
+    if (-not (Test-Path -LiteralPath $stateFile -PathType Leaf)) { return $false }
+    $entries = @((Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json -AsHashtable)['addedPathEntries'])
+    return [bool]($entries | Where-Object { Test-SamePath ([Environment]::ExpandEnvironmentVariables([string]$_)) $bin })
+}
+
+function Assert-Ownership {
+    $owned = Test-EntryOwned
+    if ($Expect -eq 'Owned' -and -not $owned) { throw "expected installer-owned PATH entry, but no ownership record lists $bin" }
+    if ($Expect -eq 'Unmanaged' -and $owned) { throw "expected a preexisting unmanaged PATH entry, but the installer recorded ownership of $bin" }
+    return $owned
+}
+
 function Assert-Launchers {
     param([switch]$ApplicationOnly)
     foreach ($c in $launchers) {
@@ -67,8 +89,7 @@ switch ($Check) {
     'Persisted' {
         $hits = Get-UserPathHits
         if ($hits.Count -ne 1) { throw "expected exactly one persisted User PATH entry for $bin, found $($hits.Count)" }
-        $state = Join-Path $HOME '.local\state\dev-environment\user-path-state.json'
-        if (-not (Test-Path -LiteralPath $state -PathType Leaf)) { throw "missing ownership state: $state" }
+        [void](Assert-Ownership)
     }
     'NoProfile' {
         # Emulate a fresh logon: the long-lived test agent's own environment predates the install.
@@ -99,10 +120,17 @@ switch ($Check) {
         }
     }
     'Rollback' {
+        $owned = Assert-Ownership
+        $before = @((Get-PersistedPath -Scope User) -split ';' | Where-Object { $_ })
+        $expected = if ($owned) { @($before | Where-Object { -not (Test-SamePath $_ $bin) }) } else { $before }
         $profilePath = (& python -c "from tools.windows_install import default_profile_path; from pathlib import Path; print(default_profile_path(Path.home()))").Trim()
         & python -c "from tools.windows_install import uninstall; from pathlib import Path; uninstall(Path('.').resolve(), Path.home())"
         if ($LASTEXITCODE -ne 0) { throw "uninstall exit code $LASTEXITCODE" }
-        if (Get-UserPathHits) { throw "owned User PATH entry still present: $bin" }
+        $after = @((Get-PersistedPath -Scope User) -split ';' | Where-Object { $_ })
+        if ($after.Count -ne $expected.Count -or @(0..([Math]::Max($after.Count, 1) - 1) | Where-Object { $after.Count -and $after[$_] -ne $expected[$_] }).Count) {
+            throw "User PATH after rollback differs from expectation (owned=$owned).`nexpected: $($expected -join ';')`nactual:   $($after -join ';')"
+        }
+        if ($owned -and (Test-Path -LiteralPath $stateFile)) { throw 'ownership record left behind after removing the owned entry' }
         foreach ($c in $launchers) {
             if (Test-Path -LiteralPath (Join-Path $bin "$c.cmd")) { throw "launcher left behind: $c" }
         }

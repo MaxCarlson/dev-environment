@@ -209,3 +209,89 @@ def test_windows_installer_owns_no_agent_configuration_paths(tmp_path):
     files = windows_install._managed_files(ROOT, home, python_exe="python.exe")
     for path in list(files) + [profile_path]:
         assert not {".codex", ".claude", ".gemini"} & set(path.relative_to(tmp_path).parts)
+
+
+def _installed_profile_ps1(home):
+    return home / ".local" / "share" / "dev-environment" / "windows-lite" / "config" / "profile.ps1"
+
+
+def _install_with_superseded(tmp_path, monkeypatch, old_text=b"# older shipped profile\r\n"):
+    import hashlib
+
+    home, store, profile_path = _path_install(tmp_path, r"C:\a")
+    windows_install.install(ROOT, home, profile_path=profile_path, python_exe="python.exe", user_path_store=store)
+    monkeypatch.setitem(
+        windows_install.SUPERSEDED_SHA256, "config/profile.ps1",
+        frozenset({hashlib.sha256(old_text.replace(b"\r\n", b"\n")).hexdigest()}),
+    )
+    current = _installed_profile_ps1(home).read_bytes()
+    _installed_profile_ps1(home).write_bytes(old_text)
+    return home, store, profile_path, current
+
+
+def test_exactly_recognized_older_managed_file_is_upgraded_in_place(tmp_path, monkeypatch):
+    home, store, profile_path, current = _install_with_superseded(tmp_path, monkeypatch)
+    kwargs = dict(profile_path=profile_path, python_exe="python.exe", user_path_store=store)
+    assert windows_install.plan(ROOT, home, **kwargs)["upgrades"] == [str(_installed_profile_ps1(home))]
+    assert _installed_profile_ps1(home).read_bytes() == b"# older shipped profile\r\n"  # preview wrote nothing
+    assert windows_install.install(ROOT, home, **kwargs) == 0
+    assert _installed_profile_ps1(home).read_bytes() == current
+    assert windows_install.install(ROOT, home, **kwargs) == 0  # idempotent afterwards
+    assert windows_install.plan(ROOT, home, **kwargs)["upgrades"] == []
+
+
+def test_user_edited_older_managed_file_is_refused_without_any_write(tmp_path, monkeypatch):
+    home, store, profile_path, _ = _install_with_superseded(tmp_path, monkeypatch)
+    edited = b"# older shipped profile\r\n# user addition\r\n"
+    _installed_profile_ps1(home).write_bytes(edited)
+    before = {p: p.read_bytes() for p in (tmp_path / "user").rglob("*") if p.is_file()}
+    path_before = store.get()[0]
+    with pytest.raises(ValueError, match="changed or unmanaged"):
+        windows_install.install(ROOT, home, profile_path=profile_path, python_exe="python.exe", user_path_store=store)
+    assert {p: p.read_bytes() for p in (tmp_path / "user").rglob("*") if p.is_file()} == before
+    assert store.get()[0] == path_before
+
+
+def test_upgrade_is_reverted_when_a_later_step_fails(tmp_path, monkeypatch):
+    home, store, profile_path, _ = _install_with_superseded(tmp_path, monkeypatch)
+
+    def fail_update(path, line):
+        raise OSError("simulated profile write failure")
+
+    monkeypatch.setattr(windows_install, "update_profile", fail_update)
+    path_before = store.get()[0]
+    with pytest.raises(OSError):
+        windows_install.install(ROOT, home, profile_path=profile_path, python_exe="python.exe", user_path_store=store)
+    assert _installed_profile_ps1(home).read_bytes() == b"# older shipped profile\r\n"
+    assert store.get()[0] == path_before
+
+
+def test_uninstall_removes_recognized_older_managed_file(tmp_path, monkeypatch):
+    home, store, profile_path, _ = _install_with_superseded(tmp_path, monkeypatch)
+    assert windows_install.uninstall(ROOT, home, profile_path=profile_path, python_exe="python.exe",
+                                     user_path_store=store) == 0
+    assert not _installed_profile_ps1(home).exists()
+
+
+def test_superseded_hashes_are_real_shipped_versions_from_history():
+    import hashlib
+    import shutil
+    import subprocess
+
+    sources = {"config/profile.ps1": "config/windows-lite/profile.ps1",
+               "tools/safe_zip_for_llms.py": "tools/safe_zip_for_llms.py"}
+    if shutil.which("git") is None:
+        pytest.skip("git required")
+    for dest, hashes in windows_install.SUPERSEDED_SHA256.items():
+        log = subprocess.run(["git", "log", "--format=%H", "--", sources[dest]], cwd=ROOT,
+                             capture_output=True, text=True, check=False)
+        if log.returncode or not log.stdout.split():
+            pytest.skip("git history unavailable")
+        seen = set()
+        for rev in log.stdout.split():
+            blob = subprocess.run(["git", "show", f"{rev}:{sources[dest]}"], cwd=ROOT, capture_output=True, check=False)
+            if blob.returncode == 0:
+                seen.add(hashlib.sha256(blob.stdout.replace(b"\r\n", b"\n")).hexdigest())
+        current = hashlib.sha256((ROOT / sources[dest]).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        assert hashes <= seen, f"{dest}: hash not found in history"
+        assert current not in hashes
