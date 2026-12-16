@@ -6,11 +6,13 @@ from pathlib import Path
 import sys
 
 try:
-    from .profile import preview_profile, update_profile
+    from . import user_path
+    from .profile import preview_profile, remove_profile, update_profile
     from .release import UPSTREAM_HASHES
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from tools.profile import preview_profile, update_profile
+    from tools import user_path
+    from tools.profile import preview_profile, remove_profile, update_profile
     from tools.release import UPSTREAM_HASHES
 
 PROFILE_LINE = ". (Join-Path $HOME '.local\\share\\dev-environment\\windows-lite\\config\\profile.ps1')"
@@ -20,12 +22,21 @@ COMMANDS = ("c2c", "rwc", "gcb", "scb", "otc", "zip-for-llms")
 def resolve_documents_dir(home):
     """Return the user's Documents directory, accounting for Windows folder redirection."""
     home = Path(home)
-    if sys.platform == "win32":
+    # Folder redirection applies only to the real user's home; a fixture or relocated home
+    # (also W11-powershell's USERPROFILE rule) must never resolve to the live Documents folder.
+    if sys.platform == "win32" and _is_real_home(home):
         buf = ctypes.create_unicode_buffer(260)
         # CSIDL_PERSONAL (5) resolves redirected Documents (e.g. OneDrive).
         if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:
             return Path(buf.value)
     return home / "Documents"
+
+
+def _is_real_home(home):
+    try:
+        return Path(home).resolve() == Path.home().resolve()
+    except OSError:
+        return False
 
 
 def default_profile_path(home):
@@ -91,15 +102,51 @@ def _preflight(home, files, profile_path):
     preview_profile(profile_path, PROFILE_LINE)
 
 
-def install(root, home, profile_path=None, python_exe=None):
-    """Install Windows Lite files, .cmd wrappers, and PowerShell 7 profile loader."""
+def launcher_dir(home):
+    return Path(home) / ".local" / "bin"
+
+
+def plan(root, home, profile_path=None, python_exe=None, user_path_store=None):
+    """Describe an installation without writing files, the profile, or the User PATH."""
+    root, home = Path(root), Path(home)
+    resolved_profile = Path(profile_path) if profile_path is not None else default_profile_path(home)
+    files = _managed_files(root, home, python_exe=python_exe)
+    _preflight(home, files, resolved_profile)
+    store = user_path.resolve_store(home, user_path_store)
+    entry = str(launcher_dir(home))
+    path_plan = (
+        user_path.plan_add(store, user_path.state_path(home), entry)
+        if store is not None
+        else {"action": "skipped", "reason": "no User PATH store for this home", "entry": entry}
+    )
+    return {
+        "files": sorted(str(path) for path, data in files.items() if not path.exists()),
+        "profile": str(resolved_profile),
+        "user_path": path_plan,
+    }
+
+
+def install(root, home, profile_path=None, python_exe=None, user_path_store=None):
+    """Install Windows Lite files, .cmd wrappers, persistent launcher PATH, and PowerShell 7 profile loader.
+
+    The launcher directory is appended to the persistent User PATH (tracked, reversible) so
+    ``pwsh -NoProfile`` and non-interactive sessions resolve the launchers. It is persisted to
+    the live registry only for the real user home; fixture homes need an explicit store.
+    """
     root, home = Path(root), Path(home)
     if not home.is_dir():
         raise ValueError(f"home directory does not exist: {home}")
     resolved_profile = Path(profile_path) if profile_path is not None else default_profile_path(home)
     files = _managed_files(root, home, python_exe=python_exe)
     _preflight(home, files, resolved_profile)
+    store = user_path.resolve_store(home, user_path_store)
+    state_file = user_path.state_path(home)
+    entry = str(launcher_dir(home))
+    if store is not None:
+        user_path.read_state(state_file)
+        store.get()
     created = []
+    path_added = False
     try:
         for path, data in files.items():
             if not path.exists():
@@ -110,9 +157,40 @@ def install(root, home, profile_path=None, python_exe=None):
                 except FileExistsError as error:
                     raise ValueError(f"file appeared during installation: {path}") from error
                 created.append(path)
+        if store is not None:
+            path_added = user_path.add_owned_entry(store, state_file, entry)
         update_profile(resolved_profile, PROFILE_LINE)
     except Exception:
+        if path_added:
+            user_path.remove_owned_entry(store, state_file, entry)
         for path in reversed(created):
             path.unlink(missing_ok=True)
         raise
+    return 0
+
+
+def uninstall(root, home, profile_path=None, python_exe=None, user_path_store=None):
+    """Remove only what this installer owns: managed files, its profile block, its PATH entry.
+
+    Files that differ from the managed content are left in place and reported by raising
+    ``ValueError`` after everything else has been removed.
+    """
+    root, home = Path(root), Path(home)
+    resolved_profile = Path(profile_path) if profile_path is not None else default_profile_path(home)
+    files = _managed_files(root, home, python_exe=python_exe)
+    store = user_path.resolve_store(home, user_path_store)
+    entry = str(launcher_dir(home))
+    if store is not None:
+        user_path.remove_owned_entry(store, user_path.state_path(home), entry)
+    remove_profile(resolved_profile)
+    kept = []
+    for path, data in files.items():
+        _check_path_links(home, path)
+        if path.is_file():
+            if path.read_bytes() == data:
+                path.unlink()
+            else:
+                kept.append(path)
+    if kept:
+        raise ValueError("left modified managed files in place: " + ", ".join(str(path) for path in kept))
     return 0

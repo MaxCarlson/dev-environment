@@ -104,6 +104,19 @@ def execute_windows_lite():
         return 1
 
 
+def _print_windows_user_path_plan():
+    """Read-only preview of the persistent launcher PATH change (never writes)."""
+    try:
+        try:
+            from .windows_install import plan
+        except ImportError:
+            from windows_install import plan
+        result = plan(Path(__file__).resolve().parents[1], Path.home())["user_path"]
+        print(f"Launcher User PATH: {result['action']} ({result['reason']}) {result['entry']}")
+    except (OSError, ValueError, ImportError) as error:
+        print(f"Launcher User PATH: not evaluated ({error})")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", required=True, choices=("termux", "wsl", "windows"))
@@ -156,6 +169,8 @@ def main(argv=None):
         unavailable = sorted(name for name, platforms in COMPATIBLE.items() if args.platform not in platforms)
         if unavailable:
             print(f"Omitted (not supported or not qualified for {args.platform}): {', '.join(unavailable)}")
+    if args.platform == "windows":
+        _print_windows_user_path_plan()
     print("No changes made. Use --execute for supported profiles.")
     return 0
 

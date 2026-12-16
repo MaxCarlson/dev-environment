@@ -115,3 +115,97 @@ def test_windows_profile_resolves_all_launchers_without_alias_shadowing(tmp_path
         check=False,
     )
     assert result.returncode == 0, result.stderr + result.stdout
+
+
+def _path_install(tmp_path, preexisting=None):
+    from tools import user_path
+
+    home = tmp_path / "user"
+    home.mkdir()
+    store = user_path.FileStore(tmp_path / "env.json")
+    if preexisting:
+        store.set(preexisting)
+    profile_path = home / "Documents" / "PowerShell" / "Microsoft.PowerShell_profile.ps1"
+    return home, store, profile_path
+
+
+def test_install_persists_launcher_dir_once_and_uninstall_restores_everything(tmp_path):
+    home, store, profile_path = _path_install(tmp_path, r"C:\keep1;C:\keep2")
+    profile_path.parent.mkdir(parents=True)
+    profile_path.write_text("# mine\n", encoding="utf-8")
+    entry = str(home / ".local" / "bin")
+    for _ in range(2):
+        assert windows_install.install(ROOT, home, profile_path=profile_path, python_exe="python.exe",
+                                       user_path_store=store) == 0
+    value, _ = store.get()
+    assert value == rf"C:\keep1;C:\keep2;{entry}"
+    assert value.lower().count(entry.lower()) == 1
+
+    assert windows_install.uninstall(ROOT, home, profile_path=profile_path, python_exe="python.exe",
+                                     user_path_store=store) == 0
+    assert store.get()[0] == r"C:\keep1;C:\keep2"
+    assert profile_path.read_text(encoding="utf-8") == "# mine\n"
+    assert not list((home / ".local").rglob("*.cmd"))
+    assert windows_install.uninstall(ROOT, home, profile_path=profile_path, python_exe="python.exe",
+                                     user_path_store=store) == 0  # repeatable
+
+
+def test_uninstall_preserves_preexisting_path_entry_and_modified_files(tmp_path):
+    home, store, profile_path = _path_install(tmp_path)
+    entry = str(home / ".local" / "bin")
+    store.set(rf"C:\a;{entry}")
+    windows_install.install(ROOT, home, profile_path=profile_path, python_exe="python.exe", user_path_store=store)
+    (home / ".local" / "bin" / "c2c.cmd").write_bytes(b"@echo user edit\r\n")
+    with pytest.raises(ValueError, match="left modified"):
+        windows_install.uninstall(ROOT, home, profile_path=profile_path, python_exe="python.exe",
+                                  user_path_store=store)
+    assert store.get()[0] == rf"C:\a;{entry}"  # not ours: untouched
+    assert (home / ".local" / "bin" / "c2c.cmd").read_bytes() == b"@echo user edit\r\n"
+    assert not (home / ".local" / "bin" / "rwc.cmd").exists()
+
+
+def test_plan_is_read_only_and_reports_path_action(tmp_path):
+    home, store, profile_path = _path_install(tmp_path, r"C:\a")
+    result = windows_install.plan(ROOT, home, profile_path=profile_path, python_exe="python.exe",
+                                  user_path_store=store)
+    assert result["user_path"]["action"] == "append"
+    assert store.get()[0] == r"C:\a"
+    assert not (tmp_path / "user" / ".local").exists() and not profile_path.exists()
+
+
+def test_profile_failure_rolls_back_user_path_and_files(tmp_path, monkeypatch):
+    home, store, profile_path = _path_install(tmp_path, r"C:\a")
+
+    def fail_update(path, line):
+        raise OSError("simulated profile write failure")
+
+    monkeypatch.setattr(windows_install, "update_profile", fail_update)
+    with pytest.raises(OSError):
+        windows_install.install(ROOT, home, profile_path=profile_path, python_exe="python.exe",
+                                user_path_store=store)
+    assert store.get()[0] == r"C:\a"
+    assert not (home / ".local" / "bin" / "c2c.cmd").exists()
+
+
+def test_fixture_home_without_store_never_touches_user_path(tmp_path, monkeypatch):
+    from tools import user_path
+
+    monkeypatch.delenv(user_path.TEST_STORE_ENV, raising=False)
+    home, _, profile_path = _path_install(tmp_path)
+    monkeypatch.setattr(user_path, "RegistryStore", lambda: (_ for _ in ()).throw(AssertionError("registry used")))
+    assert windows_install.install(ROOT, home, profile_path=profile_path, python_exe="python.exe") == 0
+
+
+def test_w11_modules_copied_by_the_installer_are_hash_pinned():
+    from tools.release import UPSTREAM_HASHES
+
+    assert "upstream/W11-powershell/Modules/SessionTools.psm1" in UPSTREAM_HASHES
+    assert "upstream/W11-powershell/Modules/ArgumentHelper.psm1" in UPSTREAM_HASHES
+
+
+def test_windows_installer_owns_no_agent_configuration_paths(tmp_path):
+    """dotfiles/llm-agent-toolkit own agent links; DevEnv's Windows writers must stay out of them."""
+    home, _, profile_path = _path_install(tmp_path)
+    files = windows_install._managed_files(ROOT, home, python_exe="python.exe")
+    for path in list(files) + [profile_path]:
+        assert not {".codex", ".claude", ".gemini"} & set(path.relative_to(tmp_path).parts)

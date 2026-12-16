@@ -66,11 +66,27 @@ def test_termux_and_full_manifests_declare_required_submodules_and_safe_paths():
     assert any(cmd[0] == "pwsh" and cmd[1] == "-Command" and "CommandType -ne 'Application'" in cmd[2] for cmd in win_full_tests)
 
 
-def test_windows_profile_removes_gcb_scb_aliases_and_adds_bin_and_modules():
+def test_windows_profile_removes_gcb_scb_aliases_only_when_launchers_resolve():
     ps_profile = (Path(__file__).parents[1] / "config/windows-lite/profile.ps1").read_text(encoding="utf-8")
-    assert "Remove-Item -Path Alias:gcb, Alias:scb" in ps_profile
+    assert "Remove-Item -Path Alias:gcb, Alias:scb" not in ps_profile  # no unconditional removal
+    assert "Get-Command -Name $__clip.Key -CommandType Application, ExternalScript" in ps_profile
+    assert "Get-Clipboard" in ps_profile and "Set-Clipboard" in ps_profile  # only built-in targets
     assert "Join-Path $HOME '.local\\bin'" in ps_profile
     assert "Join-Path $HOME '.local\\share\\dev-environment\\windows-lite\\modules'" in ps_profile
+
+
+def test_windows_manifests_assert_persistent_discovery_reinstall_and_rollback():
+    root = Path(__file__).parents[1]
+    for name in ("windows-lite", "windows-full"):
+        manifest = tomllib.loads((root / f"manifests/{name}.toml").read_text(encoding="utf-8"))
+        tests = [" ".join(cmd) for cmd in manifest["targets"]["windows"]["test"]]
+        text = "\n".join(tests)
+        for check in ("Persisted", "NoProfile", "Functional", "Rollback"):
+            assert f"windows_acceptance.ps1 -Check {check}" in text
+        assert "Install-Windows.ps1" in text  # repeated installation inside the test sequence
+        assert tests[-1].endswith("-Check Rollback")
+        assert manifest["project"]["submodules"] == "none"
+    assert (root / "tools/windows_acceptance.ps1").is_file()
 
 
 def test_termux_zshrc_preserves_git_plugin_and_unaliases_gcb():

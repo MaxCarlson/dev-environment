@@ -2,13 +2,15 @@
 
 The integration repository is public by the owner's explicit instruction. Some upstream repositories and nested submodules require separate private access; access to this repository does not grant access to them. The standalone Lite archive contains only its allowlisted sources and requires no private Git access to install.
 
+`dotfiles` and `W11-powershell` are pinned to exact commits on their unmerged `feat/installer-modernization-20261215` branches (coordinator-accepted integration candidates; reported suites: 132 passed and 10 passed). These branches have not been merged; request upstream merges only after final integrated qualification, and re-pin to the merge commits (content-identical for the files DevEnv consumes) afterwards. Neither is reachable from its default branch until then, so a clone must be able to fetch those branches. `Modules/SessionTools.psm1` and `Modules/ArgumentHelper.psm1` are byte-identical between the previous and new W11-powershell pins and are now hash-pinned in `tools/release.py` like `zip_for_llms.py`.
+
 The five gitlinks are pinned as follows, reconciled against the physical ARM64 Termux closeout targets (`W11-powershell` unchanged) and updated `llm-agent-toolkit` `main` (`84361b6ce35ad6a7add826210149cec370b37b94`, operational on Windows and including WSL-qualified `1f59ed7`; Termux remains excluded/unqualified due to upstream `maturin` Rust-wheel gaps). In `scripts`, `d43b95fd3ea9768aca1daf4fb1b1744705d31732` is selected over `main` tip `ff90481c` (which only adds the closeout report doc). `pyscripts/zip_for_llms.py` is unchanged from `632eedb1`.
 
 | Repository | Branch | Pinned commit |
 | --- | --- | --- |
-| dotfiles | main | `02c6192395c437b520ad638779bd2cd8d0fde3a4` |
+| dotfiles | `feat/installer-modernization-20261215` (unmerged candidate) | `9f259b2f5a5bfeda9649734795542e9762b49805` |
 | scripts | main | `d43b95fd3ea9768aca1daf4fb1b1744705d31732` |
-| W11-powershell | master | `78ac9fce4b136837a411cc1ac8e94578972bf606` |
+| W11-powershell | `feat/installer-modernization-20261215` (unmerged candidate) | `6d16d306d21ad882c8454a564f68c52cb8edff3e` |
 | llm-agent-toolkit | main | `84361b6ce35ad6a7add826210149cec370b37b94` |
 | shared-python-modules | main | `4db96795f7b74d8080e12955c5062d274b70a455` |
 

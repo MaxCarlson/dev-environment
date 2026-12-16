@@ -18,6 +18,9 @@ FILES = {
 }
 UPSTREAM_HASHES = {
     "upstream/scripts/pyscripts/zip_for_llms.py": "437b6b93ad1cd898e8df47c5a8f5cb82d7282bb34472e1e04cea496d1992046b",
+    # Copied verbatim by the Windows installer; unchanged between W11-powershell 78ac9fc and 6d16d30.
+    "upstream/W11-powershell/Modules/SessionTools.psm1": "f651431487120c66dec84dc6535c3ba66b1335f513274e2195ca7c5142190b82",
+    "upstream/W11-powershell/Modules/ArgumentHelper.psm1": "77b007e58d38cd3c94fc11150f5f3b128df7ebc4d789a0357887eda26582e8bc",
 }
 
 
