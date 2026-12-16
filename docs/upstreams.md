@@ -8,9 +8,9 @@ The five gitlinks are pinned as follows, reconciled against the physical ARM64 T
 
 | Repository | Branch | Pinned commit |
 | --- | --- | --- |
-| dotfiles | `feat/installer-modernization-20261215` (unmerged candidate) | `9f259b2f5a5bfeda9649734795542e9762b49805` |
+| dotfiles | main | `362dd1f432028a93f7c52b4c3fd773ddb429e3d2` |
 | scripts | main | `d43b95fd3ea9768aca1daf4fb1b1744705d31732` |
-| W11-powershell | `feat/installer-modernization-20261215` (unmerged candidate) | `6d16d306d21ad882c8454a564f68c52cb8edff3e` |
+| W11-powershell | master | `9d77455a9af79c30bd8656d122e6038459118373` |
 | llm-agent-toolkit | main | `84361b6ce35ad6a7add826210149cec370b37b94` |
 | shared-python-modules | main | `4db96795f7b74d8080e12955c5062d274b70a455` |
 

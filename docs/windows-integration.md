@@ -1,6 +1,6 @@
 # Windows integration contracts (DevEnv-owned)
 
-Candidate pins: `W11-powershell@6d16d306d21ad882c8454a564f68c52cb8edff3e`, `dotfiles@9f259b2f5a5bfeda9649734795542e9762b49805` (see `docs/upstreams.md`). Source for the cross-repository requirements: `upstream/dotfiles/docs/installer-audit-20261215.md`, section 13.
+Pins: `W11-powershell@9d77455a9af79c30bd8656d122e6038459118373` (master), `dotfiles@362dd1f432028a93f7c52b4c3fd773ddb429e3d2` (main); both descend from the earlier candidates `6d16d30` / `9f259b2` (see `docs/upstreams.md`). Source for the cross-repository requirements: `upstream/dotfiles/docs/installer-audit-20261215.md`, section 13.
 
 ## A. Launcher discovery and persistent User PATH
 
