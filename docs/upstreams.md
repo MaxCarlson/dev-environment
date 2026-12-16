@@ -8,9 +8,9 @@ The five gitlinks are pinned as follows, reconciled against the physical ARM64 T
 
 | Repository | Branch | Pinned commit |
 | --- | --- | --- |
-| dotfiles | main | `362dd1f432028a93f7c52b4c3fd773ddb429e3d2` |
+| dotfiles | `claude/zen-lamport-0ys7k8` (unmerged candidate) | `31e08eb2163dc7b0e4cbcdf74aea94ac447b9614` |
 | scripts | main | `d43b95fd3ea9768aca1daf4fb1b1744705d31732` |
-| W11-powershell | master | `9d77455a9af79c30bd8656d122e6038459118373` |
+| W11-powershell | `claude/zen-lamport-0ys7k8` (unmerged candidate) | `32be208e981dd0e37c6aa5d7ea585803fab116ff` |
 | llm-agent-toolkit | main | `84361b6ce35ad6a7add826210149cec370b37b94` |
 | shared-python-modules | main | `4db96795f7b74d8080e12955c5062d274b70a455` |
 
