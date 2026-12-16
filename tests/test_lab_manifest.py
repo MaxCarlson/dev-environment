@@ -54,9 +54,23 @@ def test_termux_and_full_manifests_declare_required_submodules_and_safe_paths():
     assert "upstream/llm-agent-toolkit" in wsl_full["project"]["required_submodules"]
     assert wsl_full["targets"]["wsl"]["install"] == [["bash", "install-wsl.sh", "-p", "full", "-x"]]
 
+    win_lite = tomllib.loads((root / "manifests/windows-lite.toml").read_text(encoding="utf-8"))
+    win_lite_tests = win_lite["targets"]["windows"]["test"]
+    assert any(cmd[0] == "pwsh" and cmd[1] == "-Command" and "CommandType -ne 'Application'" in cmd[2] for cmd in win_lite_tests)
+    assert any("SessionTools" in " ".join(cmd) and "ArgumentHelper" in " ".join(cmd) for cmd in win_lite_tests)
+
     win_full = tomllib.loads((root / "manifests/windows-full.toml").read_text(encoding="utf-8"))
     assert "upstream/W11-powershell" in win_full["project"]["required_submodules"]
     assert win_full["targets"]["windows"]["install"] == [["pwsh", "-NoProfile", "-File", "Install-Windows.ps1", "-Profile", "Full", "-Execute"]]
+    win_full_tests = win_full["targets"]["windows"]["test"]
+    assert any(cmd[0] == "pwsh" and cmd[1] == "-Command" and "CommandType -ne 'Application'" in cmd[2] for cmd in win_full_tests)
+
+
+def test_windows_profile_removes_gcb_scb_aliases_and_adds_bin_and_modules():
+    ps_profile = (Path(__file__).parents[1] / "config/windows-lite/profile.ps1").read_text(encoding="utf-8")
+    assert "Remove-Item -Path Alias:gcb, Alias:scb" in ps_profile
+    assert "Join-Path $HOME '.local\\bin'" in ps_profile
+    assert "Join-Path $HOME '.local\\share\\dev-environment\\windows-lite\\modules'" in ps_profile
 
 
 def test_termux_zshrc_preserves_git_plugin_and_unaliases_gcb():

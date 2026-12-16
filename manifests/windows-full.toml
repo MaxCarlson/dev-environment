@@ -14,7 +14,7 @@ git_metadata = false
 [targets.windows]
 install = [["pwsh", "-NoProfile", "-File", "Install-Windows.ps1", "-Profile", "Full", "-Execute"]]
 test = [
-    ["pwsh", "-NoProfile", "-Command", "Get-Command c2c, rwc, gcb, scb, otc, zip-for-llms | Out-Null"],
+    ["pwsh", "-Command", "$bin = Join-Path $HOME '.local\\bin'; foreach ($c in 'c2c','rwc','gcb','scb','otc','zip-for-llms') { $cmd = Get-Command $c -ErrorAction Stop | Select-Object -First 1; $expected = Join-Path $bin \"$c.cmd\"; if ($cmd.CommandType -ne 'Application' -or $cmd.Source -ne $expected) { throw \"unexpected resolution for ${c}: $($cmd.CommandType) $($cmd.Source)\" } }; foreach ($m in 'SessionTools','ArgumentHelper') { if (-not (Get-Module -ListAvailable $m)) { throw \"missing module $m\" } }"],
     ["pwsh", "-NoProfile", "-Command", "& (Join-Path $HOME '.local/share/dev-environment/venvs/shared-python-modules/Scripts/python.exe') -m pip check"],
 ]
 timeout_seconds = 1200

@@ -1,5 +1,6 @@
 $__devEnvBin = Join-Path $HOME '.local\bin'
 if (Test-Path -LiteralPath $__devEnvBin -PathType Container) {
+    Remove-Item -Path Alias:gcb, Alias:scb -Force -ErrorAction SilentlyContinue
     $__pathParts = @($env:PATH -split ';' | Where-Object { $_ })
     if (-not ($__pathParts | Where-Object { [StringComparer]::OrdinalIgnoreCase.Equals($_, $__devEnvBin) })) {
         $env:PATH = "$__devEnvBin;$env:PATH"
